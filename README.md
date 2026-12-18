@@ -211,7 +211,7 @@ active branch cannot sign in until an Owner/Admin assigns one.
 Changing an account's role, branch, or access revokes its active sessions so the updated
 access takes effect at the next sign-in.
 
----
+--
 
 ## Workspace Navigation & Feature Labels
 
@@ -228,5 +228,6 @@ access takes effect at the next sign-in.
 | `pos` | **Point of sale** | `OWNER WORKSPACE` | Revenue charts, period comparisons, and receipts |
 | `reports` | **Reports** | `A LITTLE CLARITY GOES A LONG WAY` | Analytics, gross collections by day, and popular services |
 | `team` | **Team access** | `THE PEOPLE KEEPING IT FRESH` | Staff accounts, credentials, and role authorizations |
-#   L a u n d r y T r a c k  
+#   L a u n d r y T r a c k 
+ 
  "# LaundryTrack" 
