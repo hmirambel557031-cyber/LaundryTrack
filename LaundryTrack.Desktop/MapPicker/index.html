@@ -1,0 +1,269 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>LaundryTrack location picker</title>
+    <style>
+        html, body, #map { width: 100%; height: 100%; margin: 0; }
+        body { font-family: "Segoe UI", Arial, sans-serif; color: #23324a; }
+        #map { background: #edf2f7; }
+        .search-card {
+            position: absolute;
+            z-index: 1;
+            top: 16px;
+            left: 16px;
+            width: min(460px, calc(100vw - 64px));
+            padding: 12px;
+            border: 1px solid #d9e2ef;
+            border-radius: 12px;
+            background: #fff;
+            box-shadow: 0 4px 18px #172b4d24;
+        }
+        .search-card label { display: block; margin: 0 0 8px; font-size: 12px; font-weight: 700; }
+        #autocomplete { display: block; width: 100%; }
+        #map-status {
+            position: absolute;
+            z-index: 1;
+            right: 16px;
+            bottom: 16px;
+            max-width: min(480px, calc(100vw - 64px));
+            padding: 9px 12px;
+            border-radius: 8px;
+            background: #fff;
+            box-shadow: 0 2px 12px #172b4d24;
+            font-size: 12px;
+        }
+        #map-status:empty { display: none; }
+    </style>
+</head>
+<body>
+    <div class="search-card">
+        <label for="autocomplete">Search for a pickup or delivery address</label>
+        <div id="autocomplete"></div>
+    </div>
+    <div id="map"></div>
+    <div id="map-status" role="status" aria-live="polite"></div>
+
+    <script>
+        (() => {
+            const statusElement = document.getElementById("map-status");
+            let map;
+            let marker;
+            let geocoder;
+            let sequence = 0;
+            let initialized = false;
+
+            function post(message) {
+                if (window.chrome && window.chrome.webview)
+                    window.chrome.webview.postMessage(message);
+            }
+
+            function showStatus(message, isError) {
+                statusElement.textContent = message || "";
+                statusElement.style.color = isError ? "#a52b2b" : "#52627a";
+                post({ type: "pickerStatus", message: message || "" });
+            }
+
+            function nextSelection() {
+                const current = ++sequence;
+                showStatus("Resolving the selected address…", false);
+                post({ type: "selectionPending", sequence: current });
+                return current;
+            }
+
+            function positionLiteral(position) {
+                if (!position) return null;
+                const lat = typeof position.lat === "function" ? position.lat() : position.lat;
+                const lng = typeof position.lng === "function" ? position.lng() : position.lng;
+                return Number.isFinite(lat) && Number.isFinite(lng) ? { lat, lng } : null;
+            }
+
+            function movePin(position) {
+                marker.position = position;
+                marker.map = map;
+                map.panTo(position);
+                if (map.getZoom() < 15) map.setZoom(15);
+            }
+
+            function sendSelected(current, address, position, placeId) {
+                if (current !== sequence) return;
+                showStatus("", false);
+                post({
+                    type: "locationSelected",
+                    sequence: current,
+                    address,
+                    latitude: position.lat,
+                    longitude: position.lng,
+                    placeId: placeId || null
+                });
+            }
+
+            async function reverseGeocode(position, current) {
+                try {
+                    const response = await geocoder.geocode({ location: position });
+                    if (current !== sequence) return;
+                    const match = response.results && response.results[0];
+                    if (!match || !match.formatted_address) {
+                        showStatus("No street address was found for this pin. Move it to a nearby address or search above.", true);
+                        post({ type: "selectionError", sequence: current, message: "No address was found for that map location." });
+                        return;
+                    }
+                    sendSelected(current, match.formatted_address, position, match.place_id);
+                } catch (error) {
+                    if (current !== sequence) return;
+                    const message = navigator.onLine
+                        ? "Google Maps could not look up this address. Check the API key and Geocoding API."
+                        : "No internet connection. Reconnect and try selecting the address again.";
+                    showStatus(message, true);
+                    post({ type: "selectionError", sequence: current, message });
+                }
+            }
+
+            async function loadLibraries(config) {
+                if (!config.apiKey || !config.mapId) {
+                    showStatus("Google Maps API key or Map ID is missing from appsettings.Local.json.", true);
+                    return;
+                }
+
+                window.gm_authFailure = () => showStatus(
+                    "Google Maps rejected the API key. Check its API and virtual-host referrer restrictions.",
+                    true);
+
+                const script = document.createElement("script");
+                script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(config.apiKey)}&v=weekly&loading=async`;
+                script.async = true;
+                script.onerror = () => showStatus(
+                    navigator.onLine
+                        ? "Google Maps could not load. Check the network and enabled Google Cloud APIs."
+                        : "No internet connection. Connect to the internet to use Google Maps.",
+                    true);
+                script.onload = async () => {
+                    try {
+                        const [mapsLibrary, placesLibrary, markerLibrary] = await Promise.all([
+                            google.maps.importLibrary("maps"),
+                            google.maps.importLibrary("places"),
+                            google.maps.importLibrary("marker")
+                        ]);
+                        const shopCenter = { lat: config.shopLatitude, lng: config.shopLongitude };
+                        const center = config.initialLocation
+                            ? { lat: config.initialLocation.latitude, lng: config.initialLocation.longitude }
+                            : shopCenter;
+
+                        map = new mapsLibrary.Map(document.getElementById("map"), {
+                            center,
+                            zoom: config.initialLocation ? 16 : 13,
+                            mapId: config.mapId,
+                            streetViewControl: false,
+                            fullscreenControl: false,
+                            mapTypeControl: false
+                        });
+
+                        // Show shop center pin and straight-line delivery boundary circle
+                        const shopPin = new markerLibrary.PinElement({
+                            background: "#173D79",
+                            borderColor: "#ffffff",
+                            glyphColor: "#ffffff",
+                            scale: 0.9
+                        });
+                        new markerLibrary.AdvancedMarkerElement({
+                            map,
+                            position: shopCenter,
+                            content: shopPin.element,
+                            title: "Shop location"
+                        });
+                        new mapsLibrary.Circle({
+                            map,
+                            center: shopCenter,
+                            radius: config.radiusKm * 1000,
+                            strokeColor: "#173D79",
+                            strokeOpacity: 0.55,
+                            strokeWeight: 1.5,
+                            fillColor: "#173D79",
+                            fillOpacity: 0.08,
+                            clickable: false
+                        });
+
+                        geocoder = new google.maps.Geocoder();
+                        marker = new markerLibrary.AdvancedMarkerElement({
+                            map: config.initialLocation ? map : null,
+                            position: center,
+                            gmpDraggable: true,
+                            title: "Selected pickup and delivery location"
+                        });
+                        marker.addEventListener("gmp-dragend", () => {
+                            const position = positionLiteral(marker.position);
+                            if (!position) return;
+                            const current = nextSelection();
+                            reverseGeocode(position, current);
+                        });
+
+                        map.addListener("click", event => {
+                            if (!event.latLng) return;
+                            const position = positionLiteral(event.latLng);
+                            if (!position) return;
+                            movePin(position);
+                            const current = nextSelection();
+                            reverseGeocode(position, current);
+                        });
+
+                        const autocomplete = new placesLibrary.PlaceAutocompleteElement({
+                            includedRegionCodes: ["ph"],
+                            locationBias: {
+                                center: shopCenter,
+                                radius: Math.max(config.radiusKm * 1000, 10000)
+                            }
+                        });
+                        autocomplete.setAttribute("placeholder", "Search an address in Davao City, Philippines");
+                        document.getElementById("autocomplete").appendChild(autocomplete);
+                        autocomplete.addEventListener("gmp-select", async event => {
+                            const current = nextSelection();
+                            try {
+                                const place = event.placePrediction.toPlace();
+                                await place.fetchFields({ fields: ["formattedAddress", "displayName", "location", "id"] });
+                                if (current !== sequence) return;
+                                const position = positionLiteral(place.location);
+                                const address = place.formattedAddress || place.displayName;
+                                if (!position || !address) {
+                                    showStatus("No address was found for that search. Choose another result.", true);
+                                    post({ type: "selectionError", sequence: current, message: "No address was found for that search result." });
+                                    return;
+                                }
+                                movePin(position);
+                                sendSelected(current, address, position, place.id);
+                            } catch (error) {
+                                if (current !== sequence) return;
+                                showStatus("Google Maps could not load that address. Check your connection and Maps API configuration.", true);
+                                post({ type: "selectionError", sequence: current, message: "The selected Google Maps address could not be loaded." });
+                            }
+                        });
+
+                        initialized = true;
+                        if (config.initialLocation) {
+                            post({
+                                type: "locationSelected",
+                                sequence: 0,
+                                address: config.initialLocation.address,
+                                latitude: config.initialLocation.latitude,
+                                longitude: config.initialLocation.longitude,
+                                placeId: config.initialLocation.placeId || null
+                            });
+                        }
+                    } catch (error) {
+                        showStatus("Google Maps could not initialize. Check the Map ID and enabled Maps, Places, and Geocoding APIs.", true);
+                    }
+                };
+                document.head.appendChild(script);
+            }
+
+            window.chrome.webview.addEventListener("message", event => {
+                const message = event.data;
+                if (message && message.type === "initialize" && !initialized)
+                    loadLibraries(message);
+            });
+
+            post({ type: "ready" });
+        })();
+    </script>
+</body>
+</html>

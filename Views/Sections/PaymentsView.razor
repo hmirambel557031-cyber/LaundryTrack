@@ -1,0 +1,106 @@
+@*
+    LaundryTrack View: Transactions / Payments
+    Ledger view of all payments recorded across job orders with editing and deletion controls.
+*@
+@using System.Globalization
+
+<div>
+    <div class="page-heading">
+        <div>
+            <div class="eyebrow">EVERY PAYMENT, ACCOUNTED FOR</div>
+            <h1>Transaction records</h1>
+            <p class="subheading">A clear picture of receipts and payments.</p>
+        </div>
+    </div>
+
+    <div class="stat-grid payment-stats">
+        <div class="stat-card">
+            <div class="stat-top">
+                <span>Collected today</span>
+                <span class="stat-icon green">₱</span>
+            </div>
+            <strong>₱@TodaySales.ToString("N2", CultureInfo.InvariantCulture)</strong>
+            <div class="stat-foot">Across @Payments.Count(p => p.Date.Date == DateTime.Today) payments</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-top">
+                <span>Outstanding balance</span>
+                <span class="stat-icon amber">◷</span>
+            </div>
+            <strong>₱@TotalOutstanding.ToString("N2", CultureInfo.InvariantCulture)</strong>
+            <div class="stat-foot">Across @Orders.Count(o => Balance(o) > 0) open orders</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-top">
+                <span>Total payments</span>
+                <span class="stat-icon blue">↗</span>
+            </div>
+            <strong>@Payments.Count</strong>
+            <div class="stat-foot">Recorded in this workspace</div>
+        </div>
+    </div>
+
+    <div class="panel full-panel">
+        <div class="panel-head pad-head">
+            <div>
+                <h2>Recent transactions</h2>
+                <p>Payments linked to your job orders.</p>
+            </div>
+        </div>
+        <details class="table-collapse" open>
+            <summary>Recent transactions</summary>
+            <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>PAYMENT</th>
+                        <th>CLAIM TAG</th>
+                        <th>CUSTOMER</th>
+                        <th>METHOD</th>
+                        <th>DATE &amp; TIME</th>
+                        <th>AMOUNT</th>
+                        <th>ACTIONS</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var p in Payments.OrderByDescending(p => p.Date))
+                    {
+                        var orderCustomer = Orders.FirstOrDefault(o => o.Tag == p.Tag)?.Customer;
+                        <tr>
+                            <td><span class="payment-indicator" aria-label="Payment recorded">₱</span></td>
+                            <td><b class="tag">@p.Tag</b></td>
+                            <td>@orderCustomer</td>
+                            <td><span class="method-chip">@p.Method</span></td>
+                            <td>@p.Date.ToString("MMM d, yyyy · h:mm tt")</td>
+                            <td><b class="paid-amount">+₱@p.Amount.ToString("N2", CultureInfo.InvariantCulture)</b></td>
+                            <td>
+                                <div class="record-actions">
+                                    @if (Role is "Owner / Admin" or "Manager")
+                                    {
+                                        <button @onclick="() => OnEditPayment.InvokeAsync(p)">Edit</button>
+                                        <button class="delete-link" @onclick="() => OnDeletePayment.InvokeAsync(p)">Delete</button>
+                                    }
+                                    <button class="action-small" @onclick="() => OnPrintReceipt.InvokeAsync(p)">Print receipt</button>
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        </details>
+    </div>
+</div>
+
+@code {
+    [Parameter] public List<Payment> Payments { get; set; } = new();
+    [Parameter] public List<Order> Orders { get; set; } = new();
+    [Parameter] public string Role { get; set; } = "";
+    [Parameter] public EventCallback<Payment> OnEditPayment { get; set; }
+    [Parameter] public EventCallback<Payment> OnDeletePayment { get; set; }
+    [Parameter] public EventCallback<Payment> OnPrintReceipt { get; set; }
+
+    private decimal TodaySales => Payments.Where(p => p.Date.Date == DateTime.Today).Sum(p => p.Amount);
+    private decimal Balance(Order o) => Math.Max(0, o.Total - Payments.Where(p => p.Tag == o.Tag).Sum(p => p.Amount));
+    private decimal TotalOutstanding => Orders.Sum(Balance);
+}

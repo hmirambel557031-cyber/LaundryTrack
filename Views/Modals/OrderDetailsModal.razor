@@ -1,0 +1,137 @@
+@*
+    LaundryTrack Modal: Job Order Details
+    Displays comprehensive order specifications, lifecycle status timeline, and payment audit logs.
+*@
+@using System.Globalization
+
+<div class="modal-backdrop" @onclick="Close">
+    <div class="modal-card" @onclick:stopPropagation="true">
+        <div class="modal-head">
+            <div>
+                <div class="eyebrow">JOB ORDER DETAILS</div>
+                <h2>@Order.Tag</h2>
+            </div>
+            <button class="close-btn" @onclick="Close" title="Close modal" aria-label="Close dialog">×</button>
+        </div>
+
+        <div class="order-detail">
+            <div class="detail-summary">
+                <div>
+                    <small>CLAIM TAG</small>
+                    <b>@Order.Tag</b>
+                </div>
+                <span class="status @StatusClass(Order.Status)">
+                    <i></i>@Order.Status
+                </span>
+            </div>
+
+            <div class="detail-grid">
+                <div>
+                    <small>CUSTOMER</small>
+                    <b>@Order.Customer</b>
+                </div>
+                <div>
+                    <small>SERVICE</small>
+                    <b>@Order.Service</b>
+                </div>
+                <div>
+                    <small>QUANTITY</small>
+                    <b>@Order.Quantity.ToString("0.0") @(Services.FirstOrDefault(x => x.Name == Order.Service)?.Unit ?? "kg")</b>
+                </div>
+                <div>
+                    <small>RECEIVED</small>
+                    <b>@Order.Received.ToString("MMM d, yyyy · h:mm tt")</b>
+                </div>
+            </div>
+
+            @if (Order.DiscountAmount > 0)
+            {
+                <p class="detail-notes">
+                    <b>Applied discount</b><br />
+                    @Order.DiscountCode · ₱@Order.DiscountAmount.ToString("N2", CultureInfo.InvariantCulture) off
+                    @if (Order.DiscountEligibilityVerified)
+                    {
+                        <br /><span>Eligibility ID checked at intake</span>
+                    }
+                </p>
+            }
+
+            @if (!string.IsNullOrWhiteSpace(Order.Notes))
+            {
+                <p class="detail-notes">
+                    <b>Special instructions &amp; notes</b><br />
+                    @Order.Notes
+                </p>
+            }
+
+            @if (Role != "Laundry attendant")
+            {
+                <div class="detail-total">
+                    <span>Total <b>₱@Order.Total.ToString("N2", CultureInfo.InvariantCulture)</b></span>
+                    <span>Paid <b>₱@TotalPaid.ToString("N2", CultureInfo.InvariantCulture)</b></span>
+                    <span>Balance <b>₱@Balance.ToString("N2", CultureInfo.InvariantCulture)</b></span>
+                </div>
+            }
+
+            <h3>Status history</h3>
+            <div class="timeline">
+                @foreach (var entry in Order.StatusHistory.OrderByDescending(x => x.At))
+                {
+                    <div>
+                        <span class="timeline-dot"></span>
+                        <b>@entry.Status</b>
+                        <small>@entry.By · @entry.At.ToString("MMM d, h:mm tt")</small>
+                    </div>
+                }
+            </div>
+
+            @if (Role != "Laundry attendant")
+            {
+                <h3>Recorded payments</h3>
+                @if (OrderPayments.Any())
+                {
+                    <div class="detail-payments">
+                        @foreach (var payment in OrderPayments.OrderByDescending(x => x.Date))
+                        {
+                            <div>
+                                <span>@payment.Method · @payment.Date.ToString("MMM d, h:mm tt")</span>
+                                <b>+₱@payment.Amount.ToString("N2", CultureInfo.InvariantCulture)</b>
+                            </div>
+                        }
+                    </div>
+                }
+                else
+                {
+                    <p class="detail-muted">No payments have been recorded for this order yet.</p>
+                }
+            }
+        </div>
+
+        <div class="modal-actions">
+            <button class="btn-plain" @onclick="Close">Close</button>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public Order Order { get; set; } = null!;
+    [Parameter] public List<Service> Services { get; set; } = new();
+    [Parameter] public List<Payment> Payments { get; set; } = new();
+    [Parameter] public string Role { get; set; } = "";
+    [Parameter] public EventCallback OnClose { get; set; }
+
+    private IEnumerable<Payment> OrderPayments => Payments.Where(x => x.Tag == Order.Tag);
+    private decimal TotalPaid => OrderPayments.Sum(x => x.Amount);
+    private decimal Balance => Math.Max(0, Order.Total - TotalPaid);
+
+    private static string StatusClass(string status) => status switch
+    {
+        "Received" => "received",
+        "Order Processing" => "processing",
+        "Ready for pickup" => "ready",
+        "Released" => "released",
+        _ => ""
+    };
+
+    private async Task Close() => await OnClose.InvokeAsync();
+}

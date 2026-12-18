@@ -1,0 +1,172 @@
+@*
+    LaundryTrack Modal: Stock Movement
+    Form to record supply replenishments (Stock In) or consumption (Stock Out) with audit reasons
+    and automatic Supplies expense detection on Stock In.
+*@
+@using System.Globalization
+
+<div class="modal-backdrop" @onclick="Close">
+    <div class="modal-card" @onclick:stopPropagation="true">
+        <div class="modal-head">
+            <div>
+                <div class="eyebrow">SUPPLY INVENTORY</div>
+                <h2>Stock @(Direction == "IN" ? "in" : "out")</h2>
+            </div>
+            <button class="close-btn" @onclick="Close" title="Close modal" aria-label="Close dialog">×</button>
+        </div>
+
+        <div class="form-grid">
+            <label class="full">Inventory item
+                <select value="@SelectedItemId" @onchange="OnItemChanged">
+                    <option value="0">Choose an item</option>
+                    @foreach (var item in InventoryItems.Where(x => x.Status == "Active"))
+                    {
+                        <option value="@item.Id">@item.Name · @item.Quantity.ToString("0.##") @item.Unit in stock</option>
+                    }
+                </select>
+            </label>
+            <label>Quantity (@SelectedItemUnit)
+                <input type="number" min="0.01" step="0.01" value="@Quantity" @oninput="OnQuantityChanged" />
+            </label>
+            @if (Direction == "IN")
+            {
+                <label>Purchase cost (₱)
+                    <input type="number" min="0" step="0.01" value="@TotalPurchaseCost" @oninput="OnCostChanged" />
+                </label>
+                <label class="full">Expense payment method
+                    <select @bind="PaymentMethod">
+                        @foreach (var method in ExpenseService.PaymentMethods)
+                        {
+                            <option value="@method">@method</option>
+                        }
+                    </select>
+                </label>
+            }
+            <label class="full">Reason <small>(optional)</small>
+                <input @bind="Reason" placeholder="@(Direction == "IN" ? "e.g. Purchase order received, supplier delivery…" : "e.g. Used for today's wash loads, packaging…")" />
+            </label>
+        </div>
+
+        <p class="detail-muted">
+            @if (Direction == "IN")
+            {
+                <span>Stock in adds supply quantity to available stock.</span>
+                if (TotalPurchaseCost > 0)
+                {
+                    <span>
+                        An automatic <b>Supplies</b> expense of <b>₱@TotalPurchaseCost.ToString("N2", CultureInfo.InvariantCulture)</b> will be recorded in the Expense tracker.
+                    </span>
+                }
+                else
+                {
+                    <span>Enter a purchase cost above ₱0.00 (or set a Unit Cost on the item) to auto-record this in the Expense tracker.</span>
+                }
+            }
+            else
+            {
+                <span>Stock out records supplies used or removed from inventory. The movement will be recorded in the inventory history log.</span>
+            }
+        </p>
+
+        @if (!string.IsNullOrWhiteSpace(ErrorMessage))
+        {
+            <div class="form-error" role="alert">@ErrorMessage</div>
+        }
+
+        <div class="modal-actions">
+            <button class="btn-plain" @onclick="Close">Cancel</button>
+            <button class="btn-primary" @onclick="HandleSave">
+                Record stock @(Direction == "IN" ? "in" : "out") <span>→</span>
+            </button>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter] public string Direction { get; set; } = "IN";
+    [Parameter] public long DefaultItemId { get; set; } = 0;
+    [Parameter] public List<InventoryItem> InventoryItems { get; set; } = new();
+    [Parameter] public string ErrorMessage { get; set; } = "";
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public EventCallback<StockMoveArgs> OnSave { get; set; }
+
+    public record StockMoveArgs(
+        long ItemId,
+        string Direction,
+        decimal Quantity,
+        string Reason,
+        decimal TotalPurchaseCost = 0m,
+        string PaymentMethod = "Cash");
+
+    private long SelectedItemId;
+    private decimal Quantity = 0m;
+    private decimal TotalPurchaseCost = 0m;
+    private bool CostManuallyEdited;
+    private string PaymentMethod = "Cash";
+    private string Reason = "";
+
+    protected override void OnInitialized()
+    {
+        SelectedItemId = DefaultItemId != 0
+            ? DefaultItemId
+            : InventoryItems.FirstOrDefault(x => x.Status == "Active")?.Id ?? 0;
+        Reason = Direction == "IN" ? "Manual stock in" : "Manual stock out";
+        RecalculateEstimatedCost();
+    }
+
+    private InventoryItem? SelectedItem => InventoryItems.FirstOrDefault(x => x.Id == SelectedItemId);
+    private string SelectedItemUnit => SelectedItem?.Unit ?? "units";
+    private async Task Close() => await OnClose.InvokeAsync();
+
+    private void OnItemChanged(ChangeEventArgs e)
+    {
+        if (long.TryParse(e.Value?.ToString(), out var id))
+            SelectedItemId = id;
+        CostManuallyEdited = false;
+        RecalculateEstimatedCost();
+    }
+
+    private void OnQuantityChanged(ChangeEventArgs e)
+    {
+        if (decimal.TryParse(e.Value?.ToString(), NumberStyles.Number, CultureInfo.InvariantCulture, out var qty))
+            Quantity = qty;
+        else
+            Quantity = 0m;
+
+        if (!CostManuallyEdited)
+            RecalculateEstimatedCost();
+    }
+
+    private void OnCostChanged(ChangeEventArgs e)
+    {
+        CostManuallyEdited = true;
+        if (decimal.TryParse(e.Value?.ToString(), NumberStyles.Number, CultureInfo.InvariantCulture, out var cost))
+            TotalPurchaseCost = cost;
+        else
+            TotalPurchaseCost = 0m;
+    }
+
+    private void RecalculateEstimatedCost()
+    {
+        if (Direction != "IN")
+        {
+            TotalPurchaseCost = 0m;
+            return;
+        }
+        var unitCost = SelectedItem?.UnitCost ?? 0m;
+        TotalPurchaseCost = Quantity > 0 && unitCost > 0
+            ? decimal.Round(Quantity * unitCost, 2, MidpointRounding.AwayFromZero)
+            : 0m;
+    }
+
+    private async Task HandleSave()
+    {
+        await OnSave.InvokeAsync(new StockMoveArgs(
+            SelectedItemId,
+            Direction,
+            Quantity,
+            Reason.Trim(),
+            Direction == "IN" ? TotalPurchaseCost : 0m,
+            PaymentMethod));
+    }
+}

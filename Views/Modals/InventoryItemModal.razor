@@ -1,0 +1,98 @@
+@*
+    LaundryTrack Modal: Supply Inventory Item
+    Form to add or edit an inventory supply tracking record with category and reorder threshold.
+*@
+
+<div class="modal-backdrop" @onclick="Close">
+    <div class="modal-card" @onclick:stopPropagation="true">
+        <div class="modal-head">
+            <div>
+                <div class="eyebrow">SUPPLY INVENTORY</div>
+                <h2>@(InventoryItem is null ? "Add inventory item" : "Edit inventory item")</h2>
+            </div>
+            <button class="close-btn" @onclick="Close" title="Close modal" aria-label="Close dialog">×</button>
+        </div>
+
+        <div class="form-grid">
+            <label>Item name
+                <input @bind="Name" placeholder="e.g. Laundry detergent" />
+            </label>
+            <label>Category
+                <input @bind="Category" placeholder="Cleaning supplies" />
+            </label>
+            <label>Unit
+                <input @bind="Unit" placeholder="bottle, pack, kg…" />
+            </label>
+            <label>Unit purchase cost (₱)
+                <input type="number" min="0" step="0.01" @bind="UnitCost" />
+            </label>
+            <label>Low-stock alert at
+                <input type="number" min="0" step="0.01" @bind="ReorderLevel" />
+            </label>
+            <label class="full">Status
+                <select @bind="Status">
+                    <option value="Active">Active</option>
+                    <option value="Inactive">Inactive</option>
+                </select>
+            </label>
+        </div>
+
+        <div class="modal-actions">
+            <button class="btn-plain" @onclick="Close">Cancel</button>
+            <button class="btn-primary" @onclick="HandleSave">
+                @(InventoryItem is null ? "Add item" : "Save changes") <span>→</span>
+            </button>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter] public InventoryItem? InventoryItem { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public EventCallback<InventoryItemSaveArgs> OnSave { get; set; }
+
+    public record InventoryItemSaveArgs(
+        InventoryItem? Original,
+        string Name,
+        string Category,
+        string Unit,
+        decimal ReorderLevel,
+        string Status,
+        decimal UnitCost);
+
+    private string Name = "";
+    private string Category = "Cleaning supplies";
+    private string Unit = "bottle";
+    private decimal ReorderLevel = 0m;
+    private decimal UnitCost = 0m;
+    private string Status = "Active";
+
+    protected override void OnInitialized()
+    {
+        if (InventoryItem is not null)
+        {
+            Name = InventoryItem.Name;
+            Category = InventoryItem.Category;
+            Unit = InventoryItem.Unit;
+            ReorderLevel = InventoryItem.ReorderLevel;
+            UnitCost = InventoryItem.UnitCost;
+            Status = InventoryItem.Status;
+        }
+    }
+
+    private async Task Close() => await OnClose.InvokeAsync();
+
+    private async Task HandleSave()
+    {
+        var args = new InventoryItemSaveArgs(
+            InventoryItem,
+            Name.Trim(),
+            Category.Trim(),
+            Unit.Trim(),
+            ReorderLevel,
+            Status,
+            UnitCost
+        );
+        await OnSave.InvokeAsync(args);
+    }
+}

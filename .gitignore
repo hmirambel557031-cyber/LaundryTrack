@@ -1,0 +1,12 @@
+/appsettings.Local.json
+
+# Build output
+[Bb]in/
+[Oo]bj/
+
+# Visual Studio / VS Code
+.vs/
+
+# User-specific files
+*.user
+*.suo

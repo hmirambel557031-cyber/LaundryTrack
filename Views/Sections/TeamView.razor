@@ -1,0 +1,99 @@
+@*
+    LaundryTrack View: Team Access
+    Staff management for managing user accounts, permissions, and roles.
+*@
+
+<div>
+    <div class="page-heading">
+        <div>
+            <div class="eyebrow">THE PEOPLE KEEPING IT FRESH</div>
+            <h1>Team access</h1>
+            <p class="subheading">@(ManagerLimited ? "Create Front desk accounts for your assigned branch." : "Manage accounts, assign each employee to a branch, and control module access.")</p>
+        </div>
+        <button class="btn-primary" @onclick="() => OnNewStaff.InvokeAsync()">
+            ＋ @(ManagerLimited ? "Add Front desk account" : "Add account")
+        </button>
+    </div>
+
+    <div class="panel full-panel">
+        <div class="panel-head pad-head">
+            <div>
+                <h2>Team members</h2>
+                <p>People who help your shop run smoothly.</p>
+            </div>
+            <span class="result-count">@VisibleStaffMembers.Count members</span>
+        </div>
+        <details class="table-collapse" open>
+            <summary>Team members</summary>
+            <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>TEAM MEMBER</th>
+                        <th>USERNAME</th>
+                        <th>EMAIL</th>
+                        <th>ROLE</th>
+                        <th>BRANCH</th>
+                        @if (!ManagerLimited)
+                        {
+                            <th>ACTIONS</th>
+                        }
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var s in VisibleStaffMembers)
+                    {
+                        <tr>
+                            <td>
+                                <div class="customer-cell">
+                                    <span class="mini-avatar">@Initials(s.Name)</span>
+                                    <b>@s.Name</b>
+                                </div>
+                            </td>
+                            <td>@s.Username</td>
+                            <td>@s.Email</td>
+                            <td><span class="method-chip">@s.Role</span></td>
+                            <td>@(BranchName(s.BranchId) ?? "All branches")</td>
+                            @if (!ManagerLimited)
+                            {
+                                <td>
+                                    <div class="record-actions">
+                                        <button @onclick="() => OnEditStaff.InvokeAsync(s)">Edit</button>
+                                        <button class="delete-link" @onclick="() => OnDeleteStaff.InvokeAsync(s)">Delete</button>
+                                    </div>
+                                </td>
+                            }
+                        </tr>
+                    }
+                    @if (VisibleStaffMembers.Count == 0)
+                    {
+                        <tr>
+                            <td colspan="@(ManagerLimited ? 5 : 6)" class="empty-table-cell">
+                                @(ManagerLimited ? "No Front desk accounts are assigned to this branch yet." : "No team members found.")
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        </details>
+    </div>
+</div>
+
+@code {
+    [Parameter] public List<StaffMember> StaffMembers { get; set; } = new();
+    [Parameter] public List<Branch> Branches { get; set; } = new();
+    [Parameter] public string Role { get; set; } = "";
+    [Parameter] public long? CurrentBranchId { get; set; }
+    [Parameter] public EventCallback OnNewStaff { get; set; }
+    [Parameter] public EventCallback<StaffMember> OnEditStaff { get; set; }
+    [Parameter] public EventCallback<StaffMember> OnDeleteStaff { get; set; }
+
+    private bool ManagerLimited => Role == "Manager";
+    private List<StaffMember> VisibleStaffMembers => ManagerLimited
+        ? StaffMembers.Where(member => member.Role == "Front desk staff" && member.BranchId == CurrentBranchId).ToList()
+        : StaffMembers;
+
+    private static string Initials(string name) => string.Join("", name.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(x => x[0])).ToUpperInvariant();
+    private string? BranchName(long? id) => id is null ? null : Branches.FirstOrDefault(x => x.Id == id)?.Name;
+}

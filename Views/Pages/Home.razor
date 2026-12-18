@@ -1,0 +1,440 @@
+@page "/"
+@rendermode InteractiveServer
+@implements IDisposable
+@inject AppState State
+@inject AppController AppCtrl
+@inject AuthController AuthCtrl
+@inject OrdersController OrdersCtrl
+@inject CustomersController CustomersCtrl
+@inject CatalogController CatalogCtrl
+@inject InventoryController InventoryCtrl
+@inject PaymentsController PaymentsCtrl
+@inject ExpensesController ExpensesCtrl
+@inject TeamController TeamCtrl
+@inject BranchesController BranchesCtrl
+@inject ReportsController ReportsCtrl
+@inject IConfiguration Configuration
+
+<PageTitle>LaundryTrack · Shop management</PageTitle>
+
+@if (!State.Ready)
+{
+    <div class="loading-screen" role="status" aria-label="Loading LaundryTrack">
+        <div class="loading-card">
+            <div class="washer-loader" aria-hidden="true">
+                <div class="washer-controls"><span></span><i></i><i></i></div>
+                <div class="washer-door"><span class="washer-water"></span><span class="washer-swirl"></span></div>
+                <span class="washer-spark spark-one">✦</span>
+                <span class="washer-spark spark-two">✦</span>
+            </div>
+            <div class="loading-copy">
+                @if (string.IsNullOrEmpty(State.LoadError))
+                {
+                    <strong>Getting things fresh</strong>
+                    <span>Loading LaundryTrack</span>
+                }
+                else
+                {
+                    <strong>Unable to connect</strong>
+                    <span>@State.LoadError</span>
+                }
+            </div>
+            @if (string.IsNullOrEmpty(State.LoadError))
+            {
+                <div class="loading-progress" aria-hidden="true"><span></span></div>
+            }
+            else
+            {
+                <button class="btn-primary" @onclick="RetryInitializationAsync">Retry connection</button>
+            }
+        </div>
+    </div>
+}
+else if (!State.SignedIn)
+{
+    <LandingPage ErrorMessage="@State.LoginError"
+                 OnSignIn="AuthCtrl.SignInAsync"
+                 OnRegister="AuthCtrl.RegisterOwnerAsync" />
+}
+else
+{
+    <div class="app-shell @(State.SidebarCollapsed ? "sidebar-collapsed" : "")">
+        <AppSidebar Section="@State.Section"
+                    CurrentUser="@State.CurrentUser"
+                    Role="@State.Role"
+                    CurrentBranchId="@State.CurrentBranchId"
+                    Branches="@(State.Role == "Manager"
+                                   ? State.Branches.Where(branch => branch.Id == State.CurrentBranchId).ToList()
+                                   : State.Branches)"
+                    IsCollapsed="@State.SidebarCollapsed"
+                    ActiveOrdersCount="@State.ActiveOrdersCount"
+                    LowStockCount="@State.LowStockCount"
+                    MenuItems="@State.VisibleMenuItems"
+                    OnToggleCollapse="AppCtrl.ToggleSidebar"
+                    OnNavigate="AppCtrl.Go"
+                    OnBranchChange="AppCtrl.ChangeBranchAsync"
+                    OnSignOut="AuthCtrl.SignOut" />
+
+        <main class="main-area">
+            @if (State.Section != "overview")
+            {
+                <AppTopbar SectionLabel="@State.CurrentSectionLabel"
+                           CurrentUser="@State.CurrentUser"
+                           Location="@State.CurrentLocation"
+                           OnSignOut="AuthCtrl.SignOut" />
+            }
+
+            <section class="content-area">
+                @if (State.Section == "overview")
+                {
+                    <OverviewView CurrentUser="@State.CurrentUser"
+                                  ShopLocation="@State.CurrentLocation"
+                                  Role="@State.Role"
+                                  Orders="@State.Orders"
+                                  Services="@State.Services"
+                                  Payments="@State.Payments"
+                                  OnNewOrder="OrdersCtrl.OpenNewOrder"
+                                  OnNewPayment="PaymentsCtrl.OpenNewPayment"
+                                  OnNewCustomer="CustomersCtrl.OpenNewCustomer"
+                                  OnNavigate="AppCtrl.Go"
+                                  OnAdvanceOrder="OrdersCtrl.AdvanceOrderAsync" />
+                }
+                else if (State.Section == "orders")
+                {
+                    <OrdersView Orders="@State.Orders"
+                                Services="@State.Services"
+                                Payments="@State.Payments"
+                                Role="@State.Role"
+                                OnNewOrder="OrdersCtrl.OpenNewOrder"
+                                OnNewPayment="PaymentsCtrl.OpenNewPayment"
+                                OnShowOrder="OrdersCtrl.ShowOrder"
+                                OnAdvanceOrder="OrdersCtrl.AdvanceOrderAsync" />
+                }
+                else if (State.Section == "customers")
+                {
+                    <CustomersView Customers="@State.Customers"
+                                   Orders="@State.Orders"
+                                   Role="@State.Role"
+                                   OnNewCustomer="CustomersCtrl.OpenNewCustomer"
+                                   OnEditCustomer="CustomersCtrl.OpenEditCustomer"
+                                   OnDeleteCustomer="CustomersCtrl.DeleteCustomerAsync" />
+                }
+                else if (State.Section == "services")
+                {
+                    <ServicesView Services="@State.Services"
+                                  Role="@State.Role"
+                                  OnNewService="CatalogCtrl.OpenNewService"
+                                  OnEditService="CatalogCtrl.OpenEditService"
+                                  OnDeleteService="CatalogCtrl.DeleteServiceAsync" />
+                }
+                else if (State.Section == "payments")
+                {
+                    <PaymentsView Payments="@State.Payments"
+                                  Orders="@State.Orders"
+                                  Role="@State.Role"
+                                  OnEditPayment="PaymentsCtrl.OpenEditPayment"
+                                  OnDeletePayment="PaymentsCtrl.DeletePaymentAsync"
+                                  OnPrintReceipt="PaymentsCtrl.OpenReceipt" />
+                }
+                else if (State.Section == "inventory")
+                {
+                    <InventoryView InventoryItems="@State.InventoryItems"
+                                   InventoryMovements="@State.InventoryMovements"
+                                   Role="@State.Role"
+                                   OnStockMovement='(dir) => InventoryCtrl.OpenStockMovement(dir)'
+                                   OnNewItem="InventoryCtrl.OpenNewItem"
+                                   OnItemStockIn='(item) => InventoryCtrl.OpenStockMovement("IN", item.Id)'
+                                   OnItemStockOut='(item) => InventoryCtrl.OpenStockMovement("OUT", item.Id)'
+                                   OnEditItem="InventoryCtrl.OpenEditItem"
+                                   OnDeactivateItem="InventoryCtrl.DeactivateItemAsync"
+                                   OnDeleteItem="InventoryCtrl.DeleteItemAsync" />
+                }
+                else if (State.Section == "expenses")
+                {
+                    <ExpensesView Expenses="@State.Expenses"
+                                  BranchName="@(State.Branches.FirstOrDefault(branch => branch.Id == State.CurrentBranchId)?.Name ?? "Selected branch")"
+                                  CanAddExpenses="@State.CurrentBranchId.HasValue"
+                                  CanManageExpenses="@State.CanManageOperations"
+                                  OnNewExpense="ExpensesCtrl.OpenNewExpense"
+                                  OnEditExpense="ExpensesCtrl.OpenEditExpense"
+                                  OnArchiveExpense="ExpensesCtrl.ArchiveExpenseAsync" />
+                }
+                else if (State.Section == "discounts")
+                {
+                    <DiscountsView Discounts="@State.Discounts"
+                                   Orders="@State.Orders"
+                                   Role="@State.Role"
+                                   OnNewDiscount="CatalogCtrl.OpenNewDiscount"
+                                   OnEditDiscount="CatalogCtrl.OpenEditDiscount"
+                                   OnDeleteDiscount="CatalogCtrl.DeleteDiscountAsync" />
+                }
+                else if (State.Section == "pos")
+                {
+                    <PosView Orders="@State.Orders"
+                             Payments="@State.Payments"
+                             CurrentBranchId="@State.CurrentBranchId"
+                             ShowBranchComparison="@(State.Role == "Owner / Admin" && State.Branches.Any(branch =>
+                                 branch.Id == State.CurrentBranchId &&
+                                 branch.Status == "Active" &&
+                                 branch.BranchType == "Main branch"))"
+                             LoadBranchFinancialComparison="ReportsCtrl.LoadBranchFinancialComparisonAsync" />
+                }
+                else if (State.Section == "reports")
+                {
+                    <ReportsView Orders="@State.Orders"
+                                 Services="@State.Services"
+                                 Payments="@State.Payments"
+                                 Role="@State.Role"
+                                 OnExportPdf="ReportsCtrl.ExportReportPdfAsync" />
+                }
+                else if (State.Section == "branches")
+                {
+                    <BranchesView Branches="@State.Branches"
+                                  Role="@State.Role"
+                                  OnNewBranch="BranchesCtrl.OpenNewBranch"
+                                  OnEditBranch="BranchesCtrl.OpenEditBranch"
+                                  OnDeleteBranch="BranchesCtrl.DeleteBranchAsync" />
+                }
+                else if (State.Section == "team")
+                {
+                    <TeamView StaffMembers="@(State.Role == "Manager"
+                                                  ? State.StaffMembers.Where(member => member.Role == "Front desk staff" && member.BranchId == State.CurrentBranchId).ToList()
+                                                  : State.StaffMembers)"
+                              Branches="@(State.Role == "Manager"
+                                             ? State.Branches.Where(branch => branch.Id == State.CurrentBranchId).ToList()
+                                             : State.Branches)"
+                              Role="@State.Role"
+                              CurrentBranchId="@State.CurrentBranchId"
+                              OnNewStaff="TeamCtrl.OpenNewStaff"
+                              OnEditStaff="TeamCtrl.OpenEditStaff"
+                              OnDeleteStaff="TeamCtrl.DeleteStaffAsync" />
+                }
+            </section>
+        </main>
+    </div>
+
+    @if (!string.IsNullOrEmpty(State.Toast))
+    {
+        <div class="toast">✦ &nbsp;@State.Toast</div>
+    }
+
+    @* Active Modals *@
+    @if (State.Modal == "order")
+    {
+        <OrderModal Customers="@State.Customers"
+                    Services="@State.Services"
+                    Discounts="@State.Discounts"
+                    Orders="@State.Orders"
+                    ShopLatitude="@ActiveBranchLatitude"
+                    ShopLongitude="@ActiveBranchLongitude"
+                    DeliveryRadiusKm="@DeliveryRadiusKm"
+                    OnClose="AppCtrl.CloseModal"
+                    OnSave="OrdersCtrl.SaveOrderAsync" />
+    }
+    else if (State.Modal == "details" && State.SelectedOrder is not null)
+    {
+        <OrderDetailsModal Order="@State.SelectedOrder"
+                           Services="@State.Services"
+                           Payments="@State.Payments"
+                           Role="@State.Role"
+                           OnClose="AppCtrl.CloseModal" />
+    }
+    else if (State.Modal == "customer")
+    {
+        <CustomerModal Customer="@State.EditingCustomer"
+                       ShopLatitude="@ActiveBranchLatitude"
+                       ShopLongitude="@ActiveBranchLongitude"
+                       DeliveryRadiusKm="@DeliveryRadiusKm"
+                       OnClose="AppCtrl.CloseModal"
+                       OnSave="CustomersCtrl.SaveCustomerAsync" />
+    }
+    else if (State.Modal == "service")
+    {
+        <ServiceModal Service="@State.EditingService"
+                      OnClose="AppCtrl.CloseModal"
+                      OnSave="CatalogCtrl.SaveServiceAsync" />
+    }
+    else if (State.Modal == "discount")
+    {
+        <DiscountModal Discount="@State.EditingDiscount"
+                       Services="@State.Services"
+                       ErrorMessage="@State.DiscountFormError"
+                       OnClose="AppCtrl.CloseModal"
+                       OnSave="CatalogCtrl.SaveDiscountAsync" />
+    }
+    else if (State.Modal == "inventory-item")
+    {
+        <InventoryItemModal InventoryItem="@State.EditingInventoryItem"
+                            OnClose="AppCtrl.CloseModal"
+                            OnSave="InventoryCtrl.SaveItemAsync" />
+    }
+    else if (State.Modal == "stock-move")
+    {
+        <StockMovementModal Direction="@State.InventoryMoveType"
+                            DefaultItemId="@State.InventoryMoveItemId"
+                            InventoryItems="@State.InventoryItems"
+                            ErrorMessage="@State.InventoryMoveFormError"
+                            OnClose="AppCtrl.CloseModal"
+                            OnSave="InventoryCtrl.SaveStockMovementAsync" />
+    }
+    else if (State.Modal == "expense")
+    {
+        <ExpenseModal Expense="@State.EditingExpense"
+                      ErrorMessage="@State.ExpenseFormError"
+                      OnClose="AppCtrl.CloseModal"
+                      OnSave="ExpensesCtrl.SaveExpenseAsync" />
+    }
+    else if (State.Modal == "payment")
+    {
+        <PaymentModal Orders="@State.Orders"
+                      Payments="@State.Payments"
+                      OnClose="AppCtrl.CloseModal"
+                      OnSave="PaymentsCtrl.SavePaymentAsync" />
+    }
+    else if (State.Modal == "edit-payment" && State.EditingPayment is not null)
+    {
+        <EditPaymentModal Payment="@State.EditingPayment"
+                          OnClose="AppCtrl.CloseModal"
+                          OnSave="PaymentsCtrl.SavePaymentEditAsync" />
+    }
+    else if (State.Modal == "account")
+    {
+        <StaffModal StaffMember="@State.EditingStaff"
+                    Branches="@(State.Role == "Manager"
+                                   ? State.Branches.Where(branch => branch.Id == State.CurrentBranchId).ToList()
+                                   : State.Branches)"
+                    StaffMembers="@State.StaffMembers"
+                    ManagerLimited="@(State.Role == "Manager")"
+                    ManagerBranchId="@State.CurrentBranchId"
+                    OnClose="AppCtrl.CloseModal"
+                    OnSave="TeamCtrl.SaveStaffAsync" />
+    }
+    else if (State.Modal == "branch")
+    {
+        <BranchModal Branch="@State.EditingBranch"
+                     StaffMembers="@State.StaffMembers"
+                     OnClose="AppCtrl.CloseModal"
+                     OnSave="BranchesCtrl.SaveBranchAsync" />
+    }
+    else if (State.Modal == "receipt" && State.SelectedReceipt is not null)
+    {
+        <TransactionReceiptModal Payment="@State.SelectedReceipt"
+                                 Order="@State.Orders.FirstOrDefault(o => o.Tag == State.SelectedReceipt.Tag)"
+                                 Payments="@State.Payments"
+                                 OnClose="AppCtrl.CloseModal"
+                                 OnPrint="ReportsCtrl.PrintReceiptAsync" />
+    }
+
+    @if (State.PendingDiscountSave is not null)
+    {
+        var pendingDiscount = State.PendingDiscountSave;
+        <div class="confirmation-backdrop" @onclick="CatalogCtrl.CancelDiscountSave">
+            <section class="confirmation-dialog" role="dialog" aria-modal="true" aria-labelledby="discount-save-confirm-title" @onclick:stopPropagation="true">
+                <div class="confirmation-icon">?</div>
+                <div class="confirmation-copy">
+                    <div class="eyebrow">DISCOUNT OFFER</div>
+                    <h2 id="discount-save-confirm-title">@(pendingDiscount.Original is null ? "Create this discount?" : "Save discount changes?")</h2>
+                    <p>@pendingDiscount.Name (@pendingDiscount.Code) · @pendingDiscount.Value@(pendingDiscount.Type == "Percent" ? "% off" : " off")</p>
+                </div>
+                <div class="confirmation-actions">
+                    <button class="btn-plain" @onclick="CatalogCtrl.CancelDiscountSave">Cancel</button>
+                    <button class="btn-primary" @onclick="CatalogCtrl.ConfirmDiscountSaveAsync">@(pendingDiscount.Original is null ? "Create discount" : "Save changes")</button>
+                </div>
+            </section>
+        </div>
+    }
+
+    @if (State.PendingInventoryConfirmation is not null)
+    {
+        var inventoryConfirmation = State.PendingInventoryConfirmation;
+        <div class="confirmation-backdrop" @onclick="InventoryCtrl.CancelInventoryConfirmation">
+            <section class="confirmation-dialog" role="dialog" aria-modal="true" aria-labelledby="inventory-confirm-title" @onclick:stopPropagation="true">
+                <div class="confirmation-icon">!</div>
+                <div class="confirmation-copy">
+                    <div class="eyebrow">INVENTORY</div>
+                    <h2 id="inventory-confirm-title">@(inventoryConfirmation.Archive ? "Delete this item?" : "Deactivate this item?")</h2>
+                    <p>@inventoryConfirmation.Item.Name will @(inventoryConfirmation.Archive ? "be hidden from active inventory. Its current balance and movement history will be kept." : "remain in inventory as inactive. Its current balance and movement history will be kept.")</p>
+                </div>
+                <div class="confirmation-actions">
+                    <button class="btn-plain" @onclick="InventoryCtrl.CancelInventoryConfirmation">Cancel</button>
+                    <button class="btn-primary" @onclick="InventoryCtrl.ConfirmInventoryActionAsync">@(inventoryConfirmation.Archive ? "Delete item" : "Deactivate item")</button>
+                </div>
+            </section>
+        </div>
+    }
+
+    @if (State.PendingStockMovementConfirmation is not null)
+    {
+        var stockConfirmation = State.PendingStockMovementConfirmation;
+        var stockItem = State.InventoryItems.FirstOrDefault(x => x.Id == stockConfirmation.ItemId);
+        <div class="confirmation-backdrop" @onclick="InventoryCtrl.CancelStockMovementConfirmation">
+            <section class="confirmation-dialog" role="dialog" aria-modal="true" aria-labelledby="stock-move-confirm-title" @onclick:stopPropagation="true">
+                <div class="confirmation-icon">↕</div>
+                <div class="confirmation-copy">
+                    <div class="eyebrow">INVENTORY MOVEMENT</div>
+                    <h2 id="stock-move-confirm-title">Confirm stock @(stockConfirmation.Direction == "IN" ? "in" : "out")?</h2>
+                    <p>
+                        @stockConfirmation.Quantity.ToString("0.##") @(stockItem?.Unit ?? "units") of @(stockItem?.Name ?? "the selected item") · @stockConfirmation.Reason
+                        @if (stockConfirmation.Direction == "IN" && stockConfirmation.TotalPurchaseCost > 0)
+                        {
+                            <span> · Auto expense: ₱@stockConfirmation.TotalPurchaseCost.ToString("N2") (@stockConfirmation.PaymentMethod)</span>
+                        }
+                    </p>
+                </div>
+                <div class="confirmation-actions">
+                    <button class="btn-plain" @onclick="InventoryCtrl.CancelStockMovementConfirmation">Back</button>
+                    <button class="btn-primary" @onclick="InventoryCtrl.ConfirmStockMovementAsync">Confirm stock @(stockConfirmation.Direction == "IN" ? "in" : "out")</button>
+                </div>
+            </section>
+        </div>
+    }
+
+    @if (State.PendingConfirmation is not null)
+    {
+        <ConfirmationDialog Eyebrow="@State.PendingConfirmation.Eyebrow"
+                            Title="@State.PendingConfirmation.Title"
+                            Message="@State.PendingConfirmation.Message"
+                            ConfirmText="@State.PendingConfirmation.ConfirmText"
+                            Danger="@State.PendingConfirmation.Danger"
+                            OnConfirm="AppCtrl.ConfirmPendingActionAsync"
+                            OnCancel="AppCtrl.CancelPendingAction" />
+    }
+}
+
+@code {
+    private double? ActiveBranchLatitude =>
+        State.Branches.FirstOrDefault(branch => branch.Id == State.CurrentBranchId)?.Latitude
+        ?? Configuration.GetValue<double?>("Delivery:ShopLatitude");
+    private double? ActiveBranchLongitude =>
+        State.Branches.FirstOrDefault(branch => branch.Id == State.CurrentBranchId)?.Longitude
+        ?? Configuration.GetValue<double?>("Delivery:ShopLongitude");
+    private double DeliveryRadiusKm => Configuration.GetValue<double?>("Delivery:RadiusKm") ?? 5;
+
+    /// <summary>Subscribes the view to background state notifications (e.g. toast auto-dismiss).</summary>
+    protected override void OnInitialized()
+    {
+        State.StateChanged += HandleBackgroundStateChanged;
+    }
+
+    /// <summary>Loads workspace data via <see cref="AppController"/> on initial render.</summary>
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (!firstRender) return;
+        await AppCtrl.InitializeAsync();
+        StateHasChanged();
+    }
+
+    private async Task RetryInitializationAsync()
+    {
+        await AppCtrl.InitializeAsync();
+        StateHasChanged();
+    }
+
+    private void HandleBackgroundStateChanged() => _ = InvokeAsync(StateHasChanged);
+
+    /// <summary>Detaches the background state event subscription when the view is disposed.</summary>
+    public void Dispose()
+    {
+        State.StateChanged -= HandleBackgroundStateChanged;
+    }
+}

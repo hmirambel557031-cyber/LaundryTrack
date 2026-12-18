@@ -1,0 +1,357 @@
+@*
+    LaundryTrack View: Customers
+    Manages customer profiles, contact numbers, addresses, and lifetime order histories.
+*@
+@using System.Globalization
+
+<div>
+    <div class="page-heading">
+        <div>
+            <div class="eyebrow">THE PEOPLE BEHIND THE FRESH</div>
+            <h1>Customers</h1>
+            <p class="subheading">Good care starts with knowing who you're caring for.</p>
+        </div>
+        <button class="btn-primary" @onclick="() => OnNewCustomer.InvokeAsync()">
+            ＋ Add customer
+        </button>
+    </div>
+
+    <div class="stat-grid" style="display:grid;grid-template-columns:repeat(4,minmax(0,1fr))">
+        <div class="stat-card">
+            <div class="stat-top">High spenders</div>
+            <strong>@HighSpenderCount</strong>
+            <div class="stat-foot">@HighSpenderFoot</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-top">Low spenders</div>
+            <strong>@LowSpenderCount</strong>
+            <div class="stat-foot">@LowSpenderFoot</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-top">Frequent laundry customers</div>
+            <strong>@FrequentCount</strong>
+            <div class="stat-foot">4 or more orders</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-top">Occasional laundry customers</div>
+            <strong>@OccasionalCount</strong>
+            <div class="stat-foot">1 order only</div>
+        </div>
+    </div>
+
+    <div class="customer-insight-grid">
+        <div class="panel demographic-chart-panel">
+            <div class="panel-head">
+                <div>
+                    <div class="eyebrow">CUSTOMER VALUE</div>
+                    <h2>Spending segments</h2>
+                </div>
+                <span class="result-count">@Customers.Count customers</span>
+            </div>
+            <div class="demographic-chart-content">
+                <div class="demographic-pie" style="background:@SpendingPieGradient" role="img"
+                     aria-label="@SpendingPieDescription">
+                    <div class="demographic-pie-center">
+                        <strong>@Customers.Count</strong>
+                        <span>customers</span>
+                    </div>
+                </div>
+                <div class="demographic-legend">
+                    @foreach (var item in SpendingSegments)
+                    {
+                        <div class="demographic-legend-item">
+                            <span class="demographic-legend-dot" style="background:@item.Color"></span>
+                            <span class="demographic-legend-label">@item.Label</span>
+                            <strong>@item.Count</strong>
+                            <span class="demographic-legend-percent">@item.Percentage.ToString("0.#", CultureInfo.InvariantCulture)%</span>
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+
+        <div class="panel demographic-chart-panel">
+            <div class="panel-head">
+                <div>
+                    <div class="eyebrow">LAUNDRY BEHAVIOR</div>
+                    <h2>Customer frequency</h2>
+                </div>
+                <span class="result-count">@OrderCount orders</span>
+            </div>
+            <div class="demographic-chart-content">
+                <div class="demographic-pie" style="background:@FrequencyPieGradient" role="img"
+                     aria-label="@FrequencyPieDescription">
+                    <div class="demographic-pie-center">
+                        <strong>@Customers.Count</strong>
+                        <span>customers</span>
+                    </div>
+                </div>
+                <div class="demographic-legend">
+                    @foreach (var item in FrequencySegments)
+                    {
+                        <div class="demographic-legend-item">
+                            <span class="demographic-legend-dot" style="background:@item.Color"></span>
+                            <span class="demographic-legend-label">@item.Label</span>
+                            <strong>@item.Count</strong>
+                            <span class="demographic-legend-percent">@item.Percentage.ToString("0.#", CultureInfo.InvariantCulture)%</span>
+                        </div>
+                    }
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <div class="panel full-panel">
+        <div class="toolbar">
+            <div class="search-box">
+                <span>⌕</span>
+                <input placeholder="Search name, spending segment, or laundry frequency…" @bind="SearchQuery" @bind:event="oninput" />
+            </div>
+            <span class="result-count">@Customers.Count customers</span>
+        </div>
+
+        <details class="table-collapse" open>
+            <summary>Customers</summary>
+            <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>CUSTOMER</th>
+                        <th>PHONE</th>
+                        <th>SPENDING SEGMENT</th>
+                        <th>LAUNDRY FREQUENCY</th>
+                        <th>ADDRESS</th>
+                        <th>ORDERS</th>
+                        <th>TOTAL SPENT</th>
+                        <th>JOINED</th>
+                        <th>ACTIONS</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var c in FilteredCustomers)
+                    {
+                        var customerOrders = Orders.Where(o => o.CustomerId == c.Id).ToList();
+                        var totalSpent = customerOrders.Sum(o => o.Total);
+                        <tr>
+                            <td>
+                                <div class="customer-cell">
+                                    <span class="mini-avatar">@Initials(c.Name)</span>
+                                    <span>
+                                        <b>@c.Name</b>
+                                        <small class="cell-sub">Customer since @c.Joined.ToString("MMM yyyy")</small>
+                                    </span>
+                                </div>
+                            </td>
+                            <td>@(string.IsNullOrWhiteSpace(c.Phone) ? "—" : c.Phone)</td>
+                            <td>
+                                <span class="customer-segment @SpendingSegmentCss(c)">
+                                    @SpendingSegmentLabel(c)
+                                </span>
+                            </td>
+                            <td>
+                                <b>@CustomerFrequencyLabel(c)</b>
+                                <small class="cell-sub">@CustomerOrderCount(c) @(CustomerOrderCount(c) == 1 ? "order" : "orders")</small>
+                            </td>
+                            <td>
+                                @if (string.IsNullOrWhiteSpace(c.Address))
+                                {
+                                    @:—
+                                }
+                                else
+                                {
+                                    <div>@c.Address</div>
+                                    @if (!string.IsNullOrWhiteSpace(c.UnitNumber) || !string.IsNullOrWhiteSpace(c.Landmark))
+                                    {
+                                        <small class="cell-sub">
+                                            @string.Join(" · ", new[] { string.IsNullOrWhiteSpace(c.UnitNumber) ? null : $"Unit {c.UnitNumber}", string.IsNullOrWhiteSpace(c.Landmark) ? null : c.Landmark }.Where(s => s is not null))
+                                        </small>
+                                    }
+                                }
+                            </td>
+                            <td>@customerOrders.Count</td>
+                            <td><b>₱@totalSpent.ToString("N2", CultureInfo.InvariantCulture)</b></td>
+                            <td>@c.Joined.ToString("MMM d, yyyy")</td>
+                            <td>
+                                <div class="record-actions">
+                                    <button class="action-small" @onclick="() => OnEditCustomer.InvokeAsync(c)">Edit</button>
+                                    @if (Role is "Owner / Admin" or "Manager")
+                                    {
+                                        <button class="delete-link" @onclick="() => OnDeleteCustomer.InvokeAsync(c)">Delete</button>
+                                    }
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        </details>
+    </div>
+</div>
+
+@code {
+    [Parameter] public List<Customer> Customers { get; set; } = new();
+    [Parameter] public List<Order> Orders { get; set; } = new();
+    [Parameter] public string Role { get; set; } = "";
+    [Parameter] public EventCallback OnNewCustomer { get; set; }
+    [Parameter] public EventCallback<Customer> OnEditCustomer { get; set; }
+    [Parameter] public EventCallback<Customer> OnDeleteCustomer { get; set; }
+
+    private string SearchQuery = "";
+
+    private IEnumerable<Customer> FilteredCustomers => Customers
+        .Where(c => string.IsNullOrWhiteSpace(SearchQuery) ||
+                    c.Name.Contains(SearchQuery, StringComparison.OrdinalIgnoreCase) ||
+                    SpendingSegmentLabel(c).Contains(SearchQuery, StringComparison.OrdinalIgnoreCase) ||
+                    CustomerFrequencyLabel(c).Contains(SearchQuery, StringComparison.OrdinalIgnoreCase))
+        .OrderBy(c => c.First);
+
+    private string PrimaryGender
+    {
+        get
+        {
+            var value = Customers.Where(c => !string.IsNullOrWhiteSpace(c.Gender))
+                .GroupBy(c => c.Gender, StringComparer.OrdinalIgnoreCase)
+                .OrderByDescending(g => g.Count())
+                .FirstOrDefault();
+            return value is null ? "No data yet" : $"{value.Key}: {value.Count()}";
+        }
+    }
+
+    private string PrimaryCivilStatus
+    {
+        get
+        {
+            var value = Customers.Where(c => !string.IsNullOrWhiteSpace(c.CivilStatus))
+                .GroupBy(c => c.CivilStatus, StringComparer.OrdinalIgnoreCase)
+                .OrderByDescending(g => g.Count())
+                .FirstOrDefault();
+            return value is null ? "No data yet" : $"{value.Key}: {value.Count()}";
+        }
+    }
+
+    private string AverageAgeLabel
+    {
+        get
+        {
+            var ages = Customers.Where(c => c.Age.HasValue).Select(c => c.Age!.Value).ToList();
+            return ages.Count == 0 ? "Average age unavailable" : $"Average age: {ages.Average():0}";
+        }
+    }
+
+    private int OrderCount => Orders.Count;
+
+    private decimal AverageCustomerSpend
+    {
+        get
+        {
+            var totals = Customers.Select(CustomerSpent).ToList();
+            var spenders = totals.Where(total => total > 0).ToList();
+            return spenders.Count == 0 ? 0 : spenders.Average();
+        }
+    }
+
+    private int HighSpenderCount => Customers.Count(c => CustomerSpent(c) > AverageCustomerSpend && AverageCustomerSpend > 0);
+    private int LowSpenderCount => Customers.Count(c =>
+    {
+        var spent = CustomerSpent(c);
+        return AverageCustomerSpend == 0 ? spent == 0 : spent > 0 && spent <= AverageCustomerSpend;
+    });
+    private int FrequentCount => Customers.Count(c => CustomerOrderCount(c) >= 4);
+    private int OccasionalCount => Customers.Count(c => CustomerOrderCount(c) == 1);
+
+    private string HighSpenderFoot => AverageCustomerSpend == 0
+        ? "Above the average spend"
+        : $"Above ₱{AverageCustomerSpend.ToString("N2", CultureInfo.InvariantCulture)} average";
+    private string LowSpenderFoot => AverageCustomerSpend == 0
+        ? "At or below no recorded spend"
+        : $"₱{AverageCustomerSpend.ToString("N2", CultureInfo.InvariantCulture)} average or below";
+
+    private List<MetricSegment> SpendingSegments => BuildSegments(new[]
+    {
+        new SegmentInput("High spenders", "#147b68", c => AverageCustomerSpend > 0 && CustomerSpent(c) > AverageCustomerSpend),
+        new SegmentInput("Moderate spenders", "#64a8f4", c => CustomerSpent(c) > 0 && CustomerSpent(c) <= AverageCustomerSpend),
+        new SegmentInput("Low / no spend", "#f2a65a", c => CustomerSpent(c) <= 0)
+    });
+
+    private List<MetricSegment> FrequencySegments => BuildSegments(new[]
+    {
+        new SegmentInput("Frequent · 4+ orders", "#147b68", c => CustomerOrderCount(c) >= 4),
+        new SegmentInput("Regular · 2–3 orders", "#64a8f4", c => CustomerOrderCount(c) is >= 2 and <= 3),
+        new SegmentInput("Occasional · 1 order", "#f2a65a", c => CustomerOrderCount(c) == 1),
+        new SegmentInput("No orders", "#ccd8d2", c => CustomerOrderCount(c) == 0)
+    });
+
+    private List<MetricSegment> BuildSegments(SegmentInput[] inputs)
+    {
+        var total = Customers.Count;
+        var result = new List<MetricSegment>();
+        foreach (var input in inputs)
+        {
+            var count = Customers.Count(input.Matches);
+            if (count > 0)
+                result.Add(new MetricSegment(input.Label, count, total == 0 ? 0 : count * 100d / total, input.Color));
+        }
+        return result;
+    }
+
+    private string SpendingPieGradient => BuildPieGradient(SpendingSegments);
+    private string FrequencyPieGradient => BuildPieGradient(FrequencySegments);
+
+    private static string BuildPieGradient(List<MetricSegment> segments)
+    {
+        if (segments.Count == 0) return "#edf3f0";
+        var stops = new List<string>();
+        double start = 0;
+        foreach (var segment in segments)
+        {
+            var end = start + segment.Percentage;
+            stops.Add($"{segment.Color} {start.ToString("0.###", CultureInfo.InvariantCulture)}% {end.ToString("0.###", CultureInfo.InvariantCulture)}%");
+            start = end;
+        }
+        return $"conic-gradient({string.Join(", ", stops)})";
+    }
+
+    private string SpendingPieDescription => DescribeSegments(SpendingSegments);
+    private string FrequencyPieDescription => DescribeSegments(FrequencySegments);
+    private static string DescribeSegments(List<MetricSegment> segments) =>
+        segments.Count == 0
+            ? "No customer segment data."
+            : string.Join(", ", segments.Select(item => $"{item.Label}: {item.Count} ({item.Percentage:0.#}%)"));
+
+    private decimal CustomerSpent(Customer customer) =>
+        Orders.Where(order => order.CustomerId == customer.Id).Sum(order => order.Total);
+
+    private int CustomerOrderCount(Customer customer) =>
+        Orders.Count(order => order.CustomerId == customer.Id);
+
+    private string SpendingSegmentLabel(Customer customer)
+    {
+        var spent = CustomerSpent(customer);
+        if (AverageCustomerSpend > 0 && spent > AverageCustomerSpend) return "High spender";
+        if (spent > 0) return "Moderate spender";
+        return "Low / no spend";
+    }
+
+    private string SpendingSegmentCss(Customer customer) =>
+        SpendingSegmentLabel(customer) switch
+        {
+            "High spender" => "customer-segment-high",
+            "Moderate spender" => "customer-segment-moderate",
+            _ => "customer-segment-low"
+        };
+
+    private string CustomerFrequencyLabel(Customer customer) =>
+        CustomerOrderCount(customer) switch
+        {
+            >= 4 => "Frequent",
+            >= 2 => "Regular",
+            1 => "Occasional",
+            _ => "No orders"
+        };
+
+    private static string Initials(string name) => string.Join("", name.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(x => x[0])).ToUpperInvariant();
+
+    private sealed record MetricSegment(string Label, int Count, double Percentage, string Color);
+    private sealed record SegmentInput(string Label, string Color, Func<Customer, bool> Matches);
+}

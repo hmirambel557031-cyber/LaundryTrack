@@ -1,0 +1,77 @@
+@*
+    LaundryTrack Modal: Receive Payment
+    Form to record customer payments against active job orders.
+*@
+@using System.Globalization
+
+<div class="modal-backdrop" @onclick="Close">
+    <div class="modal-card" @onclick:stopPropagation="true">
+        <div class="modal-head">
+            <div>
+                <div class="eyebrow">RECEIVE PAYMENT</div>
+                <h2>Record a payment</h2>
+            </div>
+            <button class="close-btn" @onclick="Close" title="Close modal" aria-label="Close dialog">×</button>
+        </div>
+
+        <div class="form-grid">
+            <label class="full">Job order
+                <select @bind="OrderTag" @bind:after="OnOrderSelected">
+                    <option value="">Choose an order</option>
+                    @foreach (var o in OrdersWithBalance)
+                    {
+                        var due = GetBalance(o);
+                        <option value="@o.Tag">@o.Tag · @o.Customer · due ₱@due.ToString("N2", CultureInfo.InvariantCulture)</option>
+                    }
+                </select>
+            </label>
+            <label>Amount paid (₱)
+                <input type="number" min="0.01" step="0.01" @bind="Amount" />
+            </label>
+            <label>Payment method
+                <select @bind="Method">
+                    <option value="Cash">Cash</option>
+                    <option value="GCash">GCash</option>
+                    <option value="Maya">Maya</option>
+                    <option value="Bank transfer">Bank transfer</option>
+                </select>
+            </label>
+        </div>
+
+        <div class="modal-actions">
+            <button class="btn-plain" @onclick="Close">Cancel</button>
+            <button class="btn-primary" @onclick="HandleSave">
+                Record payment <span>→</span>
+            </button>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter] public List<Order> Orders { get; set; } = new();
+    [Parameter] public List<Payment> Payments { get; set; } = new();
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public EventCallback<PaymentSaveArgs> OnSave { get; set; }
+
+    public record PaymentSaveArgs(string OrderTag, decimal Amount, string Method);
+
+    private string OrderTag = "";
+    private decimal Amount = 0m;
+    private string Method = "Cash";
+
+    private decimal GetBalance(Order o) => Math.Max(0, o.Total - Payments.Where(p => p.Tag == o.Tag).Sum(p => p.Amount));
+    private IEnumerable<Order> OrdersWithBalance => Orders.Where(o => GetBalance(o) > 0);
+
+    private void OnOrderSelected()
+    {
+        var order = Orders.FirstOrDefault(o => o.Tag == OrderTag);
+        Amount = order is null ? 0 : GetBalance(order);
+    }
+
+    private async Task Close() => await OnClose.InvokeAsync();
+
+    private async Task HandleSave()
+    {
+        await OnSave.InvokeAsync(new PaymentSaveArgs(OrderTag, Amount, Method));
+    }
+}

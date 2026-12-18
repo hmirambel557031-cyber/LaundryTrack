@@ -1,0 +1,104 @@
+@*
+    LaundryTrack View: Branches
+    Manages shop branches, assigned managers, contact numbers, and pinned Google Maps locations.
+*@
+@using System.Globalization
+
+<div>
+    <div class="page-heading">
+        <div>
+            <div class="eyebrow">STORE LOCATIONS &amp; MAP PINS</div>
+            <h1>Branches</h1>
+            <p class="subheading">Manage every LaundryTrack location and open directions directly in Google Maps.</p>
+        </div>
+        @if (Role == "Owner / Admin")
+        {
+            <button class="btn-primary" @onclick="() => OnNewBranch.InvokeAsync()">
+                ＋ Add branch
+            </button>
+        }
+    </div>
+
+    <div class="panel full-panel">
+        <div class="toolbar">
+            <div class="search-box">
+                <span>⌕</span>
+                <input placeholder="Search branches by name, address, or manager…" @bind="SearchQuery" @bind:event="oninput" />
+            </div>
+            <span class="result-count">@Branches.Count branches</span>
+        </div>
+
+        <details class="table-collapse" open>
+            <summary>Branches</summary>
+            <div class="table-wrap">
+                <table>
+                    <thead>
+                        <tr>
+                            <th>BRANCH</th>
+                            <th>TYPE</th>
+                            <th>LOCATION (GOOGLE MAPS)</th>
+                            <th>MANAGER</th>
+                            <th>CONTACT</th>
+                            <th>STATUS</th>
+                            <th>ACTIONS</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @foreach (var b in FilteredBranches)
+                        {
+                            <tr>
+                                <td>
+                                    <b>@b.Name</b>
+                                    @if (b.HasCoordinates)
+                                    {
+                                        <small class="cell-sub">@b.Latitude!.Value.ToString("F4", CultureInfo.InvariantCulture), @b.Longitude!.Value.ToString("F4", CultureInfo.InvariantCulture)</small>
+                                    }
+                                </td>
+                                <td><span class="method-chip">@b.BranchType</span></td>
+                                <td>
+                                    <div>@b.Address</div>
+                                    <a class="map-link-inline" href="@b.GoogleMapsUrl" target="_blank" rel="noopener noreferrer">
+                                        📍 View on Google Maps ↗
+                                    </a>
+                                </td>
+                                <td>@(string.IsNullOrWhiteSpace(b.ManagerName) ? "—" : b.ManagerName)</td>
+                                <td>@(string.IsNullOrWhiteSpace(b.Phone) ? "—" : b.Phone)</td>
+                                <td>
+                                    <span class="service-active @(b.Status == "Active" ? "" : "inactive")">
+                                        <i></i> @b.Status
+                                    </span>
+                                </td>
+                                <td>
+                                    @if (Role == "Owner / Admin")
+                                    {
+                                        <div class="record-actions">
+                                            <button class="action-small" @onclick="() => OnEditBranch.InvokeAsync(b)">Edit</button>
+                                            <button class="delete-link" @onclick="() => OnDeleteBranch.InvokeAsync(b)">Delete</button>
+                                        </div>
+                                    }
+                                </td>
+                            </tr>
+                        }
+                    </tbody>
+                </table>
+            </div>
+        </details>
+    </div>
+</div>
+
+@code {
+    [Parameter] public List<Branch> Branches { get; set; } = new();
+    [Parameter] public string Role { get; set; } = "";
+    [Parameter] public EventCallback OnNewBranch { get; set; }
+    [Parameter] public EventCallback<Branch> OnEditBranch { get; set; }
+    [Parameter] public EventCallback<Branch> OnDeleteBranch { get; set; }
+
+    private string SearchQuery = "";
+
+    private IEnumerable<Branch> FilteredBranches => Branches
+        .Where(b => string.IsNullOrWhiteSpace(SearchQuery) ||
+                    b.Name.Contains(SearchQuery, StringComparison.OrdinalIgnoreCase) ||
+                    b.Address.Contains(SearchQuery, StringComparison.OrdinalIgnoreCase) ||
+                    b.ManagerName.Contains(SearchQuery, StringComparison.OrdinalIgnoreCase))
+        .OrderBy(b => b.Name);
+}

@@ -1,0 +1,83 @@
+@using System.ComponentModel.DataAnnotations
+
+<main class="public-site">
+    <section class="landing-hero" id="top">
+        <header class="landing-nav">
+            <a class="landing-brand" href="#top"><img src="laundrytrack-logo.jpg" alt="" /><span>LaundryTrack<small>SHOP MANAGEMENT</small></span></a>
+            <nav><a href="#features">Features</a><a href="#how-it-works">How it works</a><button type="button" class="nav-signin" @onclick="ShowSignIn">Sign in</button><button type="button" class="nav-cta" @onclick="ShowSignUp">Start managing <span>→</span></button></nav>
+        </header>
+        @if (Mode == "landing")
+        {
+            <div class="landing-main">
+                <div class="landing-copy">
+                    <div class="landing-eyebrow">✧ BUILT FOR MODERN LAUNDRY SHOPS</div>
+                    <h1>Every order,<br /><em>beautifully<br />organized.</em></h1>
+                    <p>From drop-off to pickup, LaundryTrack keeps your team in sync, your customers informed, and your shop moving.</p>
+                    <div class="landing-actions"><button type="button" class="nav-cta" @onclick="ShowSignUp">Explore your workspace <span>→</span></button><button type="button" class="demo-link" @onclick="ShowDemo">View the demo ›</button></div>
+                    <div class="landing-proof">✓ &nbsp;Simple to learn &nbsp;&nbsp; ✓ &nbsp;Fast to set up &nbsp;&nbsp; ✓ &nbsp;Built for your team</div>
+                </div>
+                <div class="landing-visual">
+                    <LaundryIllustration Variant="shop" CssClass="shop-photo" />
+                    <div class="orders-chip"><span>▥</span><div><small>This week</small><b>148 orders</b></div><strong>+12%</strong></div>
+                    <div class="pickup-chip"><span>◇</span><div><small>Order #1048</small><b>Ready for pickup</b></div><strong>●</strong></div>
+                </div>
+            </div>
+        }
+        else if (Mode == "signin")
+        {
+            <section class="public-auth-card"><button type="button" class="auth-back" @onclick="ShowLanding">← Back to home</button><LaundryIllustration Variant="shop" CssClass="auth-photo" /><div class="landing-eyebrow">WELCOME BACK</div><h1>Sign in to your shop</h1><p>Use your account to continue to your workspace.</p>
+                <form @onsubmit="HandleSignIn" @onsubmit:preventDefault>
+                    <label>Email or username<input autocomplete="username" @bind="Username" placeholder="e.g. alex20@gmail.com" required /></label><label>Password<input type="password" autocomplete="current-password" @bind="Password" placeholder="Enter your password" required /></label>
+                    @if (!string.IsNullOrWhiteSpace(ErrorMessage)) { <div class="public-form-error" role="alert">@ErrorMessage</div> }
+                    <button class="nav-cta auth-submit" type="submit">Sign in →</button>
+                </form><div class="auth-switch">New to LaundryTrack? <button type="button" @onclick="ShowSignUp">Create an owner account</button></div>
+            </section>
+        }
+        else
+        {
+            <section class="public-auth-card"><button type="button" class="auth-back" @onclick="ShowLanding">← Back to home</button><LaundryIllustration Variant="shop" CssClass="auth-photo" /><div class="landing-eyebrow">GET STARTED</div><h1>Create your owner account</h1><p>Set up your LaundryTrack workspace in a few steps.</p>
+                <form @onsubmit="HandleRegister" @onsubmit:preventDefault>
+                    <label>Full name<input autocomplete="name" @bind="Name" @bind:event="oninput" @bind:after="NormalizeName" required maxlength="100" /></label>
+                    <div class="full">
+                        <GoogleMapLocationPicker Label="Shop location / address (optional)"
+                                                 Placeholder="Type an address or choose a location on Google Maps"
+                                                 Optional="true"
+                                                 @bind-Address="Location" />
+                    </div>
+                    <label>Email<input type="email" autocomplete="email" @bind="Email" required maxlength="120" /></label><label>Username<input autocomplete="username" @bind="Username" required minlength="3" maxlength="30" /></label><label>Password<input type="password" autocomplete="new-password" @bind="Password" required minlength="8" /></label>
+                    @if (!string.IsNullOrWhiteSpace(ErrorMessage)) { <div class="public-form-error" role="alert">@ErrorMessage</div> }
+                    <button class="nav-cta auth-submit" type="submit">Create account →</button>
+                </form><div class="auth-switch">Already have an account? <button type="button" @onclick="ShowSignIn">Sign in</button></div>
+            </section>
+        }
+    </section>
+    @if (Mode == "landing")
+    {
+        <section class="landing-features" id="features"><article><div class="feature-photo"><LaundryIllustration Variant="garments" CssClass="feature-art" /></div><small>01</small><h2>Track every garment</h2><p>Clear order statuses keep every handoff smooth and accountable.</p></article><article id="how-it-works"><div class="feature-photo"><LaundryIllustration Variant="service" CssClass="feature-art" /></div><small>02</small><h2>Serve customers faster</h2><p>A focused point of sale gets customers in and out with ease.</p></article><article><div class="feature-photo"><LaundryIllustration Variant="reports" CssClass="feature-art" /></div><small>03</small><h2>Know your business</h2><p>Simple reports turn busy shop days into useful decisions.</p></article></section>
+    }
+</main>
+
+@code {
+    [Parameter] public string? ErrorMessage { get; set; }
+    [Parameter] public EventCallback<(string Username, string Password)> OnSignIn { get; set; }
+    [Parameter] public EventCallback<(string Name, string Location, string Email, string Username, string Password)> OnRegister { get; set; }
+    private string Mode = "landing";
+    private string Name = "", Location = "", Email = "", Username = "", Password = "";
+    private void ShowLanding() => Mode = "landing";
+    private void ShowSignIn() => Mode = "signin";
+    private void ShowSignUp() => Mode = "signup";
+    private void ShowDemo()
+    {
+        Username = "admin";
+        Password = "Laundry123!";
+        Mode = "signin";
+    }
+    private async Task HandleSignIn() => await OnSignIn.InvokeAsync((Username, Password));
+    private void NormalizeName() => Name = NameText.CapitalizeWords(Name);
+
+    private async Task HandleRegister()
+    {
+        NormalizeName();
+        await OnRegister.InvokeAsync((Name.Trim(), Location.Trim(), Email.Trim(), Username.Trim(), Password));
+    }
+}

@@ -1,0 +1,28 @@
+<div class="confirmation-backdrop" @onclick="Cancel">
+    <section class="confirmation-dialog @(Danger ? "is-danger" : "")" role="alertdialog" aria-modal="true" aria-labelledby="confirmation-title" aria-describedby="confirmation-message" @onclick:stopPropagation="true">
+        <div class="confirmation-icon" aria-hidden="true">@(Danger ? "!" : "?")</div>
+        <div class="confirmation-copy">
+            <div class="eyebrow">@Eyebrow</div>
+            <h2 id="confirmation-title">@Title</h2>
+            <p id="confirmation-message">@Message</p>
+        </div>
+        <div class="confirmation-actions">
+            <button type="button" class="btn-plain" @onclick="Cancel">@CancelText</button>
+            <button type="button" class="@(Danger ? "btn-danger" : "btn-primary")" @onclick="Confirm">@ConfirmText</button>
+        </div>
+    </section>
+</div>
+
+@code {
+    [Parameter] public string Eyebrow { get; set; } = "PLEASE CONFIRM";
+    [Parameter] public string Title { get; set; } = "Continue with this action?";
+    [Parameter] public string Message { get; set; } = "";
+    [Parameter] public string ConfirmText { get; set; } = "Confirm";
+    [Parameter] public string CancelText { get; set; } = "Cancel";
+    [Parameter] public bool Danger { get; set; }
+    [Parameter] public EventCallback OnConfirm { get; set; }
+    [Parameter] public EventCallback OnCancel { get; set; }
+
+    private Task Confirm() => OnConfirm.InvokeAsync();
+    private Task Cancel() => OnCancel.InvokeAsync();
+}

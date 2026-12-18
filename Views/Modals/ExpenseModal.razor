@@ -1,0 +1,116 @@
+@*
+    LaundryTrack Modal: Expense Record
+    Captures the amount, category, date, payee, and payment details for a branch expense.
+*@
+
+<div class="modal-backdrop" @onclick="Close">
+    <div class="modal-card" @onclick:stopPropagation="true">
+        <div class="modal-head">
+            <div>
+                <div class="eyebrow">BRANCH EXPENSE</div>
+                <h2>@(Expense is null ? "Record expense" : "Edit expense")</h2>
+            </div>
+            <button class="close-btn" @onclick="Close" title="Close modal" aria-label="Close dialog">×</button>
+        </div>
+
+        <div class="form-grid">
+            <label>Category
+                <select @bind="Category">
+                    @foreach (var category in ExpenseService.Categories)
+                    {
+                        <option value="@category">@category</option>
+                    }
+                </select>
+            </label>
+            <label>Amount (₱)
+                <input type="number" min="0.01" step="0.01" @bind="Amount" />
+            </label>
+            <label class="full">Description
+                <input maxlength="255" @bind="Description" placeholder="e.g. Monthly water bill" />
+            </label>
+            <label>Date
+                <input type="date" @bind="Date" @bind:format="yyyy-MM-dd" />
+            </label>
+            <label>Payment method
+                <select @bind="Method">
+                    @foreach (var method in ExpenseService.PaymentMethods)
+                    {
+                        <option value="@method">@method</option>
+                    }
+                </select>
+            </label>
+            <label>Paid to (optional)
+                <input maxlength="120" @bind="Payee" placeholder="Supplier or service provider" />
+            </label>
+            <label>Receipt / reference (optional)
+                <input maxlength="80" @bind="Reference" placeholder="Receipt number or reference" />
+            </label>
+        </div>
+
+        @if (!string.IsNullOrWhiteSpace(ErrorMessage))
+        {
+            <div class="form-error" role="alert">@ErrorMessage</div>
+        }
+
+        <div class="modal-actions">
+            <button class="btn-plain" @onclick="Close">Cancel</button>
+            <button class="btn-primary" @onclick="HandleSave">
+                @(Expense is null ? "Record expense" : "Save changes") <span>→</span>
+            </button>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter] public Expense? Expense { get; set; }
+    [Parameter] public string ErrorMessage { get; set; } = "";
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public EventCallback<ExpenseSaveArgs> OnSave { get; set; }
+
+    public sealed record ExpenseSaveArgs(
+        Expense? Original,
+        string Category,
+        string Description,
+        decimal Amount,
+        DateTime Date,
+        string Payee,
+        string Method,
+        string Reference);
+
+    private string Category = ExpenseService.Categories[0];
+    private string Description = "";
+    private decimal Amount;
+    private DateTime Date = DateTime.Today;
+    private string Payee = "";
+    private string Method = ExpenseService.PaymentMethods[0];
+    private string Reference = "";
+
+    protected override void OnInitialized()
+    {
+        if (Expense is null)
+            return;
+
+        Category = Expense.Category;
+        Description = Expense.Description;
+        Amount = Expense.Amount;
+        Date = Expense.Date;
+        Payee = Expense.Payee;
+        Method = Expense.Method;
+        Reference = Expense.Reference;
+    }
+
+    private async Task Close() => await OnClose.InvokeAsync();
+
+    private async Task HandleSave()
+    {
+        await OnSave.InvokeAsync(new ExpenseSaveArgs(
+            Expense,
+            Category,
+            Description.Trim(),
+            Amount,
+            Date,
+            Payee.Trim(),
+            Method,
+            Reference.Trim()));
+    }
+}

@@ -1,0 +1,153 @@
+@*
+    LaundryTrack View: Job Orders
+    Primary operational view for monitoring, filtering, searching, and advancing laundry orders.
+*@
+@using System.Globalization
+
+<div>
+    <div class="page-heading">
+        <div>
+            <div class="eyebrow">KEEP EVERY LOAD MOVING</div>
+            <h1>Job orders</h1>
+            <p class="subheading">Track each order from drop-off to pickup.</p>
+        </div>
+        @if (Role != "Laundry attendant")
+        {
+            <button class="btn-primary" @onclick="() => OnNewOrder.InvokeAsync()">
+                ＋ New order
+            </button>
+        }
+    </div>
+
+    <div class="panel full-panel">
+        <div class="toolbar">
+            <div class="search-box">
+                <span>⌕</span>
+                <input placeholder="Search tag, customer or service…" @bind="SearchQuery" @bind:event="oninput" />
+            </div>
+            <div class="filter-list">
+                @foreach (var f in new[] { "All", "Received", "Order Processing", "Ready for pickup", "Released" })
+                {
+                    <button class="filter-chip @(StatusFilter == f ? "selected" : "")" @onclick="() => StatusFilter = f">
+                        @f
+                    </button>
+                }
+            </div>
+            @if (Role != "Laundry attendant")
+            {
+                <button class="btn-outline" @onclick="() => OnNewPayment.InvokeAsync()">
+                    ₱ Record payment
+                </button>
+            }
+        </div>
+
+        <details class="table-collapse" open>
+            <summary>Job orders</summary>
+            <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>CLAIM TAG</th>
+                        <th>CUSTOMER</th>
+                        <th>SERVICE</th>
+                        <th>RECEIVED</th>
+                        @if (Role != "Laundry attendant")
+                        {
+                            <th>TOTAL</th>
+                            <th>PAID / DUE</th>
+                        }
+                        <th>STATUS</th>
+                        <th>ACTIONS</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var o in FilteredOrders)
+                    {
+                        var balance = Balance(o);
+                        var isBlockedForRelease = o.Status == "Ready for pickup" && balance > 0;
+                        <tr>
+                            <td>
+                                <b class="tag">@o.Tag</b>
+                                <button class="row-more" aria-label="View order details for @o.Tag" @onclick="() => OnShowOrder.InvokeAsync(o)">Details</button>
+                            </td>
+                            <td>@o.Customer</td>
+                            <td>
+                                @o.Service
+                                <small class="cell-sub">@o.Quantity.ToString("0.0") @(Services.FirstOrDefault(s => s.Name == o.Service)?.Unit ?? "kg")</small>
+                            </td>
+                            <td>@o.Received.ToString("MMM d, h:mm tt")</td>
+                            @if (Role != "Laundry attendant")
+                            {
+                                <td><b>₱@o.Total.ToString("N2", CultureInfo.InvariantCulture)</b></td>
+                                <td>
+                                    <b>₱@((o.Total - balance).ToString("N2", CultureInfo.InvariantCulture))</b>
+                                    <small class="cell-sub">₱@balance.ToString("N2", CultureInfo.InvariantCulture) due</small>
+                                </td>
+                            }
+                            <td>
+                                <span class="status @StatusClass(o.Status)">
+                                    <i></i>@o.Status
+                                </span>
+                            </td>
+                            <td>
+                                <button class="action-small"
+                                        disabled="@isBlockedForRelease"
+                                        title="@(isBlockedForRelease ? "Payment required before release" : "")"
+                                        @onclick="() => OnAdvanceOrder.InvokeAsync(o)">
+                                    @(isBlockedForRelease ? "Payment required" : NextAction(o))
+                                </button>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            @if (!FilteredOrders.Any())
+            {
+                <div class="empty-state">
+                    <span aria-hidden="true">!</span>
+                    <b>No matching orders</b>
+                    <small>Try another search query or filter chip.</small>
+                </div>
+            }
+        </div>
+        </details>
+    </div>
+</div>
+
+@code {
+    [Parameter] public List<Order> Orders { get; set; } = new();
+    [Parameter] public List<Service> Services { get; set; } = new();
+    [Parameter] public List<Payment> Payments { get; set; } = new();
+    [Parameter] public string Role { get; set; } = "";
+    [Parameter] public EventCallback OnNewOrder { get; set; }
+    [Parameter] public EventCallback OnNewPayment { get; set; }
+    [Parameter] public EventCallback<Order> OnShowOrder { get; set; }
+    [Parameter] public EventCallback<Order> OnAdvanceOrder { get; set; }
+
+    private string SearchQuery = "";
+    private string StatusFilter = "All";
+
+    private decimal Balance(Order o) => Math.Max(0, o.Total - Payments.Where(p => p.Tag == o.Tag).Sum(p => p.Amount));
+
+    private IEnumerable<Order> FilteredOrders => Orders
+        .Where(o => (StatusFilter == "All" || o.Status == StatusFilter) &&
+                    (string.IsNullOrWhiteSpace(SearchQuery) || $"{o.Tag} {o.Customer} {o.Service}".Contains(SearchQuery, StringComparison.OrdinalIgnoreCase)))
+        .OrderByDescending(o => o.Received);
+
+    private static string StatusClass(string status) => status switch
+    {
+        "Received" => "received",
+        "Order Processing" => "processing",
+        "Ready for pickup" => "ready",
+        "Released" => "released",
+        _ => ""
+    };
+
+    private static string NextAction(Order o) => o.Status switch
+    {
+        "Received" => "Start wash →",
+        "Order Processing" => "Mark ready →",
+        "Ready for pickup" => "Release →",
+        _ => "Released"
+    };
+}

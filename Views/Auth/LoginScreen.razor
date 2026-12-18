@@ -1,0 +1,62 @@
+@*
+    LaundryTrack Authentication Screen
+    Provides staff login with role credentials and responsive aside panel.
+*@
+
+<main class="login-screen">
+    <aside class="login-aside">
+        <div class="login-aside-brand">
+            <img src="laundrytrack-logo.jpg" alt="LaundryTrack" />
+            <span>LaundryTrack<small>SHOP MANAGEMENT</small></span>
+        </div>
+        <div class="login-aside-copy">
+            <div class="eyebrow">Built for modern laundry shops</div>
+            <h2>Every order,<br /><em>beautifully organized.</em></h2>
+            <p>From drop-off to pickup, keep orders, payments, and your team moving together.</p>
+        </div>
+        <img class="login-hero-image" src="assets/laundry-shop.jpg" alt="A bright laundry shop with washing machines" />
+        <div class="login-proof">✦ &nbsp;Simple to learn&nbsp; · &nbsp;Fast to use&nbsp; · &nbsp;Built for your team</div>
+    </aside>
+    <section class="login-panel">
+        <div class="login-card">
+            <div class="login-brand">
+                <img src="laundrytrack-logo.jpg" alt="LaundryTrack logo" />
+                <span>LaundryTrack<small>LAUNDRY SHOP MANAGEMENT</small></span>
+            </div>
+            <div class="eyebrow">WELCOME BACK</div>
+            <h1>Sign in to your shop</h1>
+            <p>Use your staff account to continue to the workspace.</p>
+            <form class="login-form" @onsubmit="HandleSubmit" @onsubmit:preventDefault>
+                <label>Email or username
+                    <input autocomplete="username" @bind="Username" placeholder="e.g. alex20@gmail.com" />
+                </label>
+                <label>Password
+                    <input type="password" autocomplete="current-password" @bind="Password" placeholder="Enter your password" />
+                </label>
+                @if (!string.IsNullOrWhiteSpace(ErrorMessage))
+                {
+                    <div class="login-error" role="alert">@ErrorMessage</div>
+                }
+                <button class="btn-primary" type="submit">Sign in <span>→</span></button>
+            </form>
+            <div class="demo-credentials">
+                <b>Demo accounts</b><br />
+                Owner: admin / Laundry123!<br />
+                Front desk: frontdesk / Laundry123!
+            </div>
+        </div>
+    </section>
+</main>
+
+@code {
+    [Parameter] public string? ErrorMessage { get; set; }
+    [Parameter] public EventCallback<(string Username, string Password)> OnSignIn { get; set; }
+
+    private string Username { get; set; } = "";
+    private string Password { get; set; } = "";
+
+    private async Task HandleSubmit()
+    {
+        await OnSignIn.InvokeAsync((Username, Password));
+    }
+}

@@ -1,0 +1,251 @@
+@*
+    LaundryTrack View: Inventory
+    Manages shop consumables, low-stock thresholds, and maintains an audit trail of stock movements.
+*@
+
+<div>
+    <div class="page-heading">
+        <div>
+            <div class="eyebrow">SUPPLIES IN, SUPPLIES OUT</div>
+            <h1>Inventory</h1>
+            <p class="subheading">Track laundry supplies, unit costs, and stock movements.</p>
+        </div>
+        <div class="record-actions inventory-toolbar-actions">
+            <button class="btn-outline inventory-toolbar-button" @onclick='() => OnStockMovement.InvokeAsync("OUT")'>− Stock out</button>
+            <button class="btn-primary inventory-toolbar-button" @onclick='() => OnStockMovement.InvokeAsync("IN")'>＋ Stock in</button>
+            @if (Role is "Owner / Admin" or "Manager")
+            {
+                <button class="btn-outline inventory-toolbar-button" @onclick="() => OnNewItem.InvokeAsync()">＋ Add item</button>
+            }
+        </div>
+    </div>
+
+    <div class="stat-grid">
+        <div class="stat-card">
+            <div class="stat-top">
+                <span>Active inventory items</span>
+                <span class="stat-icon blue">▤</span>
+            </div>
+            <strong>@ActiveItemCount</strong>
+            <div class="stat-foot">Supplies tracked</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-top">
+                <span>Low stock alerts</span>
+                <span class="stat-icon amber">!</span>
+            </div>
+            <strong>@LowStockCount</strong>
+            <div class="stat-foot">At or below reorder threshold</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-top">
+                <span>Stock movements</span>
+                <span class="stat-icon green">↕</span>
+            </div>
+            <strong>@InventoryMovements.Count</strong>
+            <div class="stat-foot">Recorded in inventory history</div>
+        </div>
+    </div>
+
+    <div class="panel full-panel">
+        <div class="panel-head pad-head">
+            <div>
+                <h2>Supply levels</h2>
+                <p>Front desk can record stock movements. Owner/admin and managers can manage the item list.</p>
+            </div>
+            <div class="search-box">
+                <span>⌕</span>
+                <input placeholder="Search supplies by name or category…" @bind="SearchQuery" @bind:event="oninput" />
+            </div>
+        </div>
+        <div class="toolbar inventory-filters">
+            <label class="inventory-filter">Category
+                <select @bind="CategoryFilter">
+                    <option value="All">All categories</option>
+                    @foreach (var category in Categories)
+                    {
+                        <option value="@category">@category</option>
+                    }
+                </select>
+            </label>
+            <label class="inventory-filter">Status
+                <select @bind="StatusFilter">
+                    <option value="All">All statuses</option>
+                    <option value="Active">Active</option>
+                    <option value="Inactive">Inactive</option>
+                </select>
+            </label>
+            <label class="inventory-filter">Stock level
+                <select @bind="StockFilter">
+                    <option value="All">All stock levels</option>
+                    <option value="Low">Low stock</option>
+                    <option value="Out">Out of stock</option>
+                    <option value="Available">In stock</option>
+                </select>
+            </label>
+            <span class="result-count">@FilteredItems.Count() items</span>
+        </div>
+        <details class="table-collapse" open>
+            <summary>Supply levels</summary>
+            <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>ITEM</th>
+                        <th>CATEGORY</th>
+                        <th>ON HAND</th>
+                        <th>UNIT COST</th>
+                        <th>LOW STOCK AT</th>
+                        <th>STATUS</th>
+                        <th>ACTIONS</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var item in FilteredItems)
+                    {
+                        var isLow = item.Status == "Active" && item.Quantity <= item.ReorderLevel;
+                        <tr>
+                            <td><b>@item.Name</b></td>
+                            <td>@item.Category</td>
+                            <td>
+                                <b class="@(isLow ? "inventory-low" : "")">
+                                    @item.Quantity.ToString("0.##") @item.Unit
+                                </b>
+                                @if (isLow)
+                                {
+                                    <small class="cell-sub">Reorder soon</small>
+                                }
+                            </td>
+                            <td>₱@item.UnitCost.ToString("N2") / @item.Unit</td>
+                            <td>@item.ReorderLevel.ToString("0.##") @item.Unit</td>
+                            <td>
+                                <span class="service-active @(item.Status == "Active" ? "" : "inactive")">
+                                    <i></i>@item.Status
+                                </span>
+                            </td>
+                            <td>
+                                <div class="record-actions">
+                                    @if (item.Status == "Active")
+                                    {
+                                        <button class="action-small" @onclick='() => OnItemStockIn.InvokeAsync(item)'>Stock in</button>
+                                        <button class="action-small" @onclick='() => OnItemStockOut.InvokeAsync(item)'>Stock out</button>
+                                    }
+                                    @if (Role is "Owner / Admin" or "Manager")
+                                    {
+                                        <button class="action-small" @onclick="() => OnEditItem.InvokeAsync(item)">Edit</button>
+                                        @if (item.Status == "Active")
+                                        {
+                                            <button class="delete-link" @onclick="() => OnDeactivateItem.InvokeAsync(item)">Deactivate</button>
+                                        }
+                                        <button class="delete-link" @onclick="() => OnDeleteItem.InvokeAsync(item)">Delete</button>
+                                    }
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            @if (InventoryItems.Count == 0)
+            {
+                <div class="empty-state">
+                    <span>▤</span>
+                    <b>No inventory items yet</b>
+                    <small>Owner/admin and managers can add detergents, packaging, and other shop supplies.</small>
+                </div>
+            }
+        </div>
+        </details>
+    </div>
+
+    <div class="panel full-panel">
+        <div class="panel-head pad-head">
+            <div>
+                <h2>Stock movement history</h2>
+                <p>Recent stock-in and stock-out entries, with staff accountability and logged reasons.</p>
+            </div>
+        </div>
+        <details class="table-collapse" open>
+            <summary>Stock movement history</summary>
+            <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>DATE &amp; TIME</th>
+                        <th>ITEM</th>
+                        <th>MOVEMENT</th>
+                        <th>QUANTITY</th>
+                        <th>REASON</th>
+                        <th>RECORDED BY</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var movement in InventoryMovements.Take(100))
+                    {
+                        <tr>
+                            <td>@movement.Date.ToString("MMM d, yyyy · h:mm tt")</td>
+                            <td><b>@movement.ItemName</b></td>
+                            <td>
+                                <span class="status @(movement.Direction == "IN" ? "released" : "received")">
+                                    <i></i>@(movement.Direction == "IN" ? "Stock in" : "Stock out")
+                                </span>
+                            </td>
+                            <td>@movement.Quantity.ToString("0.##") @(InventoryItems.FirstOrDefault(x => x.Id == movement.ItemId)?.Unit ?? "")</td>
+                            <td>@movement.Reason</td>
+                            <td>@movement.User</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            @if (InventoryMovements.Count == 0)
+            {
+                <div class="empty-state">
+                    <span>↕</span>
+                    <b>No stock movements recorded</b>
+                    <small>Use Stock in or Stock out to begin recording transactions.</small>
+                </div>
+            }
+        </div>
+        </details>
+    </div>
+</div>
+
+@code {
+    [Parameter] public List<InventoryItem> InventoryItems { get; set; } = new();
+    [Parameter] public List<InventoryMovement> InventoryMovements { get; set; } = new();
+    [Parameter] public string Role { get; set; } = "";
+    [Parameter] public EventCallback<string> OnStockMovement { get; set; }
+    [Parameter] public EventCallback OnNewItem { get; set; }
+    [Parameter] public EventCallback<InventoryItem> OnItemStockIn { get; set; }
+    [Parameter] public EventCallback<InventoryItem> OnItemStockOut { get; set; }
+    [Parameter] public EventCallback<InventoryItem> OnEditItem { get; set; }
+    [Parameter] public EventCallback<InventoryItem> OnDeactivateItem { get; set; }
+    [Parameter] public EventCallback<InventoryItem> OnDeleteItem { get; set; }
+
+    private string SearchQuery = "";
+    private string CategoryFilter = "All";
+    private string StatusFilter = "All";
+    private string StockFilter = "All";
+
+    private int ActiveItemCount => InventoryItems.Count(x => x.Status == "Active");
+    private int LowStockCount => InventoryItems.Count(x => x.Status == "Active" && x.Quantity <= x.ReorderLevel);
+    private IEnumerable<string> Categories => InventoryItems
+        .Select(x => x.Category)
+        .Where(x => !string.IsNullOrWhiteSpace(x))
+        .Distinct(StringComparer.OrdinalIgnoreCase)
+        .OrderBy(x => x);
+
+    private IEnumerable<InventoryItem> FilteredItems => InventoryItems
+        .Where(x => string.IsNullOrWhiteSpace(SearchQuery) ||
+                    x.Name.Contains(SearchQuery, StringComparison.OrdinalIgnoreCase) ||
+                    x.Category.Contains(SearchQuery, StringComparison.OrdinalIgnoreCase))
+        .Where(x => CategoryFilter == "All" || x.Category.Equals(CategoryFilter, StringComparison.OrdinalIgnoreCase))
+        .Where(x => StatusFilter == "All" || x.Status.Equals(StatusFilter, StringComparison.OrdinalIgnoreCase))
+        .Where(x => StockFilter switch
+        {
+            "Low" => x.Status == "Active" && x.Quantity <= x.ReorderLevel,
+            "Out" => x.Status == "Active" && x.Quantity <= 0,
+            "Available" => x.Status == "Active" && x.Quantity > 0,
+            _ => true
+        })
+        .OrderBy(x => x.Name);
+}

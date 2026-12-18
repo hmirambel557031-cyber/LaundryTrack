@@ -1,0 +1,105 @@
+@*
+    LaundryTrack Workspace Sidebar
+    Provides branded workspace navigation, role-based module filtering, count badges, and user profile pill.
+*@
+
+<aside class="sidebar @(IsCollapsed ? "collapsed" : "")">
+    <div class="sidebar-brand-row">
+        <div class="brand">
+            <img src="laundrytrack-logo.jpg" alt="LaundryTrack" />
+            <span>LaundryTrack<small>SHOP MANAGEMENT</small></span>
+        </div>
+        <button class="sidebar-toggle" title="@(IsCollapsed ? "Expand sidebar" : "Collapse sidebar")"
+                aria-label="@(IsCollapsed ? "Expand sidebar" : "Collapse sidebar")"
+                aria-expanded="@(!IsCollapsed)" @onclick="ToggleCollapse">
+            @(IsCollapsed ? "⟩" : "⟨")
+        </button>
+    </div>
+    <div class="sidebar-navigation">
+        <div class="shop-label">WORKSPACE</div>
+        <nav>
+            @foreach (var item in MenuItems)
+            {
+                <button class="nav-link @(Section == item.Key ? "active" : "")" title="@item.Label" @onclick="() => Navigate(item.Key)">
+                    <span class="nav-icon">@item.Icon</span><span class="nav-label-text">@item.Label</span>
+                    @if (item.Key == "orders" && ActiveOrdersCount > 0)
+                    {
+                        <span class="nav-count">@ActiveOrdersCount</span>
+                    }
+                    @if (item.Key == "inventory" && LowStockCount > 0)
+                    {
+                        <span class="nav-count">@LowStockCount</span>
+                    }
+                </button>
+            }
+        </nav>
+    </div>
+    <div class="sidebar-bottom">
+        @if (Role == "Owner / Admin" && Branches.Any(x => x.Status == "Active"))
+        {
+            <label class="active-branch-picker">
+                <span>Working branch</span>
+                <select value="@CurrentBranchId" @onchange="BranchChanged">
+                    @foreach (var branch in Branches.Where(x => x.Status == "Active").OrderBy(x => x.Name))
+                    {
+                        <option value="@branch.Id">@branch.Name</option>
+                    }
+                </select>
+            </label>
+        }
+        else if (Role == "Manager" && AssignedBranch is not null)
+        {
+            <div class="active-branch-picker">
+                <span>Working branch</span>
+                <div class="active-branch-value" title="@AssignedBranch.Name">@AssignedBranch.Name</div>
+            </div>
+        }
+        @if (Section != "overview")
+        {
+        <div class="support-card">
+            <span class="support-icon">✦</span>
+            <div>
+                <b>Need a hand?</b>
+                <small>Your shop is looking good today.</small>
+            </div>
+        </div>
+        }
+        <div class="profile">
+            <div class="avatar">@Initials</div>
+            <div class="profile-info">
+                <b>@CurrentUser</b>
+                <small>@Role</small>
+            </div>
+            <button class="more-btn" title="Sign out" @onclick="SignOut">↪</button>
+        </div>
+    </div>
+</aside>
+
+@code {
+    [Parameter] public string Section { get; set; } = "overview";
+    [Parameter] public string CurrentUser { get; set; } = "";
+    [Parameter] public string Role { get; set; } = "";
+    [Parameter] public bool IsCollapsed { get; set; }
+    [Parameter] public int ActiveOrdersCount { get; set; }
+    [Parameter] public int LowStockCount { get; set; }
+    [Parameter] public long? CurrentBranchId { get; set; }
+    [Parameter] public List<Branch> Branches { get; set; } = new();
+    [Parameter] public IEnumerable<(string Key, string Label, string Icon)> MenuItems { get; set; } = Enumerable.Empty<(string, string, string)>();
+    [Parameter] public EventCallback<string> OnNavigate { get; set; }
+    [Parameter] public EventCallback OnToggleCollapse { get; set; }
+    [Parameter] public EventCallback OnSignOut { get; set; }
+    [Parameter] public EventCallback<long?> OnBranchChange { get; set; }
+
+    private Branch? AssignedBranch => Branches.FirstOrDefault(branch => branch.Id == CurrentBranchId);
+    private string Initials => string.Join("", CurrentUser.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(x => x[0])).ToUpperInvariant();
+
+    private async Task Navigate(string key) => await OnNavigate.InvokeAsync(key);
+    private async Task ToggleCollapse() => await OnToggleCollapse.InvokeAsync();
+    private async Task SignOut() => await OnSignOut.InvokeAsync();
+
+    private async Task BranchChanged(ChangeEventArgs args)
+    {
+        if (long.TryParse(args.Value?.ToString(), out var branchId))
+            await OnBranchChange.InvokeAsync(branchId);
+    }
+}

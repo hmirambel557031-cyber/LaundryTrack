@@ -1,0 +1,101 @@
+@using LaundryTrack.Models
+@using Microsoft.JSInterop
+@inject IJSRuntime JS
+
+<div class="customer-location-picker">
+    <button type="button" class="btn-plain" @onclick="OpenPickerAsync" disabled="@(!CanOpen || IsBusy)">
+        @(IsBusy ? "Opening map…" : Value is null ? "Pick location" : "Change location")
+    </button>
+
+    @if (!CanOpen)
+    {
+        <small class="field-help">Add valid map coordinates to the active branch before selecting a delivery address.</small>
+    }
+
+    @if (Value is not null)
+    {
+        <div class="customer-location-summary">
+            <strong>@Value.Address</strong>
+            <span>@Value.Latitude.ToString("F6"), @Value.Longitude.ToString("F6")</span>
+            @if (!string.IsNullOrWhiteSpace(Value.UnitNumber))
+            {
+                <span>Unit: @Value.UnitNumber</span>
+            }
+            @if (!string.IsNullOrWhiteSpace(Value.Landmark))
+            {
+                <span>Landmark: @Value.Landmark</span>
+            }
+        </div>
+    }
+
+    @if (!string.IsNullOrWhiteSpace(ErrorMessage))
+    {
+        <small class="field-error" role="alert">@ErrorMessage</small>
+    }
+</div>
+
+@code {
+    [Parameter] public CustomerLocationSelection? Value { get; set; }
+    [Parameter] public EventCallback<CustomerLocationSelection?> ValueChanged { get; set; }
+    [Parameter] public double? ShopLatitude { get; set; }
+    [Parameter] public double? ShopLongitude { get; set; }
+    [Parameter] public double DeliveryRadiusKm { get; set; } = 5;
+
+    private bool IsBusy;
+    private string ErrorMessage = "";
+
+    private bool CanOpen =>
+        ShopLatitude.HasValue &&
+        ShopLongitude.HasValue &&
+        double.IsFinite(ShopLatitude.Value) &&
+        double.IsFinite(ShopLongitude.Value) &&
+        ShopLatitude is >= -90 and <= 90 &&
+        ShopLongitude is >= -180 and <= 180 &&
+        double.IsFinite(DeliveryRadiusKm) &&
+        DeliveryRadiusKm > 0;
+
+    private async Task OpenPickerAsync()
+    {
+        if (!CanOpen)
+            return;
+
+        ErrorMessage = "";
+        IsBusy = true;
+        try
+        {
+            var response = await JS.InvokeAsync<PickerResponse>(
+                "laundryTrack.desktopLocationPicker.open",
+                new
+                {
+                    shopLatitude = ShopLatitude,
+                    shopLongitude = ShopLongitude,
+                    radiusKm = DeliveryRadiusKm,
+                    existing = Value
+                });
+
+            if (!string.IsNullOrWhiteSpace(response.Error))
+            {
+                ErrorMessage = response.Error;
+                return;
+            }
+
+            if (!response.Cancelled && response.Location is not null)
+                await ValueChanged.InvokeAsync(response.Location);
+        }
+        catch (JSException ex)
+        {
+            ErrorMessage = $"Could not open the map picker: {ex.Message}";
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    private sealed class PickerResponse
+    {
+        public bool Cancelled { get; set; }
+        public string? Error { get; set; }
+        public CustomerLocationSelection? Location { get; set; }
+    }
+}

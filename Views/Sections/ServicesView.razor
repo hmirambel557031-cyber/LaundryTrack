@@ -1,0 +1,75 @@
+@*
+    LaundryTrack View: Services
+    Service menu management allowing administrators to configure services, pricing, and machine load sizes.
+*@
+@using System.Globalization
+
+<div>
+    <div class="page-heading">
+        <div>
+            <div class="eyebrow">A LITTLE CARE FOR EVERY FABRIC</div>
+            <h1>Services</h1>
+            <p class="subheading">Your menu of fresh starts, all in one place.</p>
+        </div>
+        @if (Role == "Owner / Admin")
+        {
+            <button class="btn-primary" @onclick="() => OnNewService.InvokeAsync()">
+                ＋ Add a service
+            </button>
+        }
+    </div>
+
+    <div class="service-grid">
+        @foreach (var s in Services)
+        {
+            <div class="service-card">
+                <div class="service-card-top">
+                    <span class="service-symbol">✳</span>
+                    <span class="service-active @(s.Status == "Active" ? "" : "inactive")">
+                        <i></i> @s.Status
+                    </span>
+                </div>
+                <h2>@s.Name</h2>
+                <p>@s.Description</p>
+                <div class="service-price">
+                    <strong>₱@s.Price.ToString("N2", CultureInfo.InvariantCulture)</strong>
+                    <span>/ @s.Unit</span>
+                </div>
+                @if (s.Unit == "load" && s.LoadCapacityKg.HasValue)
+                {
+                    <div class="service-foot">
+                        <span>Up to @s.LoadCapacityKg.Value.ToString("0.00") kg per load</span>
+                        @if (Role == "Owner / Admin")
+                        {
+                            <div class="record-actions">
+                                <button title="Edit service" @onclick="() => OnEditService.InvokeAsync(s)">Edit</button>
+                                <button class="delete-link" title="Delete service" @onclick="() => OnDeleteService.InvokeAsync(s)">Delete</button>
+                            </div>
+                        }
+                    </div>
+                }
+                else
+                {
+                    <div class="service-foot">
+                        <span>@(s.Status == "Active" ? "Available at the counter" : "Not available for new orders")</span>
+                        @if (Role == "Owner / Admin")
+                        {
+                            <div class="record-actions">
+                                <button title="Edit service" @onclick="() => OnEditService.InvokeAsync(s)">Edit</button>
+                                <button class="delete-link" title="Delete service" @onclick="() => OnDeleteService.InvokeAsync(s)">Delete</button>
+                            </div>
+                        }
+                    </div>
+                }
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter] public List<Service> Services { get; set; } = new();
+    [Parameter] public string Role { get; set; } = "";
+    [Parameter] public EventCallback OnNewService { get; set; }
+    [Parameter] public EventCallback<Service> OnEditService { get; set; }
+    [Parameter] public EventCallback<Service> OnDeleteService { get; set; }
+}

@@ -1,0 +1,48 @@
+@using System.Globalization
+
+<div class="modal-backdrop receipt-backdrop" @onclick="Close">
+    <div class="receipt-dialog" @onclick:stopPropagation="true">
+        <div class="receipt-actions">
+            <button class="btn-plain" @onclick="Close">Close</button>
+            <button class="btn-primary" @onclick="OnPrint">Print receipt</button>
+        </div>
+        <article class="receipt-paper">
+            <header class="receipt-brand">
+                <img src="laundrytrack-logo.jpg" alt="LaundryTrack logo" />
+                <div><strong>LaundryTrack</strong><small>SHOP MANAGEMENT</small></div>
+            </header>
+            <div class="receipt-title">PAYMENT RECEIPT</div>
+            <div class="receipt-reference">Receipt RC-@Payment.Id.ToString("D8", CultureInfo.InvariantCulture)</div>
+            <div class="receipt-rule"></div>
+            <div class="receipt-detail"><span>Date</span><b>@Payment.Date.ToString("MMM d, yyyy h:mm tt", CultureInfo.InvariantCulture)</b></div>
+            <div class="receipt-detail"><span>Customer</span><b>@(Order?.Customer ?? "Customer")</b></div>
+            <div class="receipt-detail"><span>Claim tag</span><b>@Payment.Tag</b></div>
+            @if (Order is not null)
+            {
+                <div class="receipt-detail"><span>Service</span><b>@Order.Service</b></div>
+                <div class="receipt-detail"><span>Quantity</span><b>@Order.Quantity.ToString("0.##", CultureInfo.InvariantCulture)</b></div>
+                <div class="receipt-detail"><span>Order total</span><b>₱@Order.Total.ToString("N2", CultureInfo.InvariantCulture)</b></div>
+            }
+            <div class="receipt-rule"></div>
+            <div class="receipt-detail"><span>Payment method</span><b>@Payment.Method</b></div>
+            <div class="receipt-detail receipt-paid"><span>Amount received</span><b>₱@Payment.Amount.ToString("N2", CultureInfo.InvariantCulture)</b></div>
+            <div class="receipt-detail"><span>Paid to date</span><b>₱@PaidToDate.ToString("N2", CultureInfo.InvariantCulture)</b></div>
+            <div class="receipt-detail"><span>Balance due</span><b>₱@BalanceDue.ToString("N2", CultureInfo.InvariantCulture)</b></div>
+            <div class="receipt-rule"></div>
+            <footer>Thank you for choosing LaundryTrack.</footer>
+        </article>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public Payment Payment { get; set; } = null!;
+    [Parameter] public Order? Order { get; set; }
+    [Parameter] public List<Payment> Payments { get; set; } = new();
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public EventCallback OnPrint { get; set; }
+
+    private decimal PaidToDate => Payments.Where(p => p.Tag == Payment.Tag).Sum(p => p.Amount);
+    private decimal BalanceDue => Math.Max(0, (Order?.Total ?? Payment.Amount) - PaidToDate);
+
+    private async Task Close() => await OnClose.InvokeAsync();
+}

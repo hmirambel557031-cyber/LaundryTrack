@@ -1,0 +1,470 @@
+@*
+    LaundryTrack Modal: Discount Offer
+    Form to create or edit promotional discount codes, validity dates, minimum order limits, and eligible services.
+*@
+@using System.Globalization
+
+<div class="modal-backdrop" @onclick="Close">
+    <div class="modal-card discount-modal-card" @onclick:stopPropagation="true">
+        <div class="modal-head">
+            <div>
+                <div class="eyebrow">DISCOUNT OFFER</div>
+                <h2>@(Discount is null ? "Create discount" : "Edit discount")</h2>
+            </div>
+            <button class="close-btn" @onclick="Close" title="Close modal" aria-label="Close dialog">×</button>
+        </div>
+
+        <div class="discount-modal-content">
+            <div class="form-grid discount-form-grid">
+                <fieldset class="full discount-section">
+                    <legend>Basics</legend>
+                    <div class="form-grid discount-section-fields">
+                        <label>Discount category
+                            <select @bind="Category" @bind:after="ApplyCategoryDefaults">
+                                @foreach (var category in DiscountCategories)
+                                {
+                                    <option value="@category">@category</option>
+                                }
+                            </select>
+                        </label>
+                        <label>Discount name
+                            <input @bind="Name" @bind:event="oninput" placeholder="e.g. New customer offer" maxlength="80" />
+                        </label>
+                        <label>Code
+                            <input @bind="Code" @bind:event="oninput" placeholder="e.g. FRESH10" maxlength="40" />
+                        </label>
+                        <label>Status
+                            <select @bind="Status">
+                                <option value="Active">Active</option>
+                                <option value="Inactive">Inactive</option>
+                            </select>
+                        </label>
+                    </div>
+                </fieldset>
+
+                <fieldset class="full discount-section">
+                    <legend>Value</legend>
+                    <div class="form-grid discount-section-fields">
+                        <label>Type
+                            <select @bind="Type" @bind:after="UpdateDiscountType">
+                                <option value="Percent">Percent</option>
+                                <option value="Fixed amount">Fixed amount</option>
+                            </select>
+                        </label>
+                        <label>@(Type == "Percent" ? "Percent off" : "Amount off (₱)")
+                            <input type="number" min="@(Type == "Percent" ? "1" : "0.01")" max="@(Type == "Percent" ? "100" : null)" step="0.01" @bind="Value" @bind:event="oninput" />
+                            @if (Type == "Percent")
+                            {
+                                <small>Enter a value from 1 to 100.</small>
+                            }
+                        </label>
+                        @if (Type == "Percent")
+                        {
+                            <label>Maximum discount cap (₱) <small>(blank = no cap)</small>
+                                <input type="number" min="0.01" step="0.01" @bind="MaximumDiscountAmount" @bind:event="oninput" placeholder="No cap" />
+                            </label>
+                        }
+                    </div>
+                </fieldset>
+
+                <fieldset class="full discount-section">
+                    <legend>Requirements</legend>
+                    <div class="form-grid discount-section-fields">
+                        <label>Minimum order amount (₱) <small>(blank = no minimum)</small>
+                            <input type="number" min="0.01" step="0.01" @bind="MinimumOrderAmount" @bind:event="oninput" placeholder="No minimum" />
+                        </label>
+                        <label>Eligible service
+                            <select @bind="EligibleService" @bind:after="ApplyServiceDefaults">
+                                <option value="">Any service</option>
+                                @foreach (var s in Services)
+                                {
+                                    <option value="@s.Name">@s.Name</option>
+                                }
+                            </select>
+                        </label>
+                        @if (!HasSelectedService)
+                        {
+                            <p class="form-hint full">Quantity applies in each service's unit; minimum weight applies only to kg services.</p>
+                        }
+                        @if (ShowsMinimumQuantity)
+                        {
+                            <label>Minimum quantity (@QuantityUnit) <small>(blank = no minimum)</small>
+                                <input type="number" min="0.01" step="0.01" @bind="MinimumQuantity" @bind:event="oninput" placeholder="No minimum" />
+                            </label>
+                        }
+                        @if (ShowsMinimumWeight)
+                        {
+                            <label>Minimum weight (kg) <small>(blank = no minimum)</small>
+                                <input type="number" min="0.01" step="0.01" @bind="MinimumWeightKg" @bind:event="oninput" placeholder="No minimum" />
+                            </label>
+                        }
+                        <label class="checkbox-field">
+                            <input type="checkbox" @bind="FirstOrderOnly" @bind:after="UpdateFirstOrderLimit" />
+                            First order only
+                        </label>
+                        <label class="checkbox-field">
+                            <input type="checkbox" @bind="RequiresVerification" @bind:after="UpdateVerificationType" disabled="@IsVerificationMandatory" />
+                            Check eligibility ID at checkout
+                        </label>
+                        @if (IsVerificationMandatory)
+                        {
+                            <p class="form-hint full">An ID check is required for Senior citizen and PWD categories.</p>
+                        }
+                        @if (RequiresVerification)
+                        {
+                            <label>ID type to verify
+                                <select @bind="VerificationIdType">
+                                    <option value="">Choose ID type</option>
+                                    <option value="Senior Citizen">Senior Citizen</option>
+                                    <option value="PWD">PWD</option>
+                                    <option value="Student">Student</option>
+                                </select>
+                            </label>
+                            <p class="form-hint full">Confirm the customer's valid ID in person. Do not enter or store an ID number here.</p>
+                        }
+                        <p class="form-hint full">Every requirement you set must be met. Minimum spend is checked against the service subtotal before this discount; add-ons are not currently included in order totals.</p>
+                    </div>
+                </fieldset>
+
+                <fieldset class="full discount-section">
+                    <legend>Schedule</legend>
+                    <div class="form-grid discount-section-fields">
+                        <label>Starts on
+                            <input type="date" @bind="StartDate" />
+                        </label>
+                        <label>Ends on
+                            <input type="date" min="@StartDate?.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)" @bind="EndDate" />
+                        </label>
+                        <fieldset class="full discount-weekdays">
+                            <legend>Valid days of the week <small>(none selected = every day)</small></legend>
+                            <div class="discount-day-options">
+                                @foreach (var day in Weekdays)
+                                {
+                                    <label class="checkbox-field day-checkbox">
+                                        <input type="checkbox"
+                                               checked="@IsWeekdaySelected(day.Mask)"
+                                               @onchange="() => ToggleWeekday(day.Mask)" />
+                                        @day.Name
+                                    </label>
+                                }
+                            </div>
+                        </fieldset>
+                    </div>
+                </fieldset>
+
+                <fieldset class="full discount-section">
+                    <legend>Limits</legend>
+                    <div class="form-grid discount-section-fields">
+                        <label>Maximum uses <small>(blank = unlimited)</small>
+                            <input type="number" min="1" step="1" @bind="UsageLimit" @bind:event="oninput" placeholder="Unlimited" />
+                        </label>
+                        <label>Uses per customer <small>(blank = unlimited)</small>
+                            <input type="number" min="1" step="1" @bind="UsesPerCustomer" @bind:event="oninput" disabled="@FirstOrderOnly" placeholder="Unlimited" />
+                        </label>
+                        <label class="checkbox-field full">
+                            <input type="checkbox" @bind="ExcludeAddOns" />
+                            Exclude add-ons / consumables
+                        </label>
+                        @if (FirstOrderOnly)
+                        {
+                            <p class="form-hint full">First order only automatically limits this discount to one use per customer.</p>
+                        }
+                    </div>
+                </fieldset>
+            </div>
+        </div>
+
+        <div class="discount-modal-footer">
+            @if (!string.IsNullOrWhiteSpace(ErrorMessage))
+            {
+                <div class="form-error" role="alert">@ErrorMessage</div>
+            }
+            <div class="discount-live-summary" aria-live="polite">
+                <strong>Offer summary</strong>
+                <span>@DiscountSummary</span>
+            </div>
+            <div class="modal-actions">
+                <button class="btn-plain" @onclick="Close">Cancel</button>
+                <button class="btn-primary" @onclick="HandleSave">
+                    @(Discount is null ? "Create discount" : "Save changes") <span>→</span>
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter] public Discount? Discount { get; set; }
+    [Parameter] public List<Service> Services { get; set; } = new();
+    [Parameter] public string ErrorMessage { get; set; } = "";
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public EventCallback<DiscountSaveArgs> OnSave { get; set; }
+
+    public record DiscountSaveArgs(
+        Discount? Original,
+        string Name,
+        string Code,
+        string Type,
+        decimal Value,
+        decimal MinimumOrderAmount,
+        decimal MinimumQuantity,
+        bool FirstOrderOnly,
+        string EligibleService,
+        DateTime? StartsAt,
+        DateTime? EndsAt,
+        int? UsageLimit,
+        string Category,
+        bool RequiresVerification,
+        string? VerificationIdType,
+        decimal? MaximumDiscountAmount,
+        decimal MinimumWeightKg,
+        int? UsesPerCustomer,
+        bool ExcludeAddOns,
+        int ValidDaysMask,
+        string Status
+    );
+
+    private static readonly string[] DiscountCategories =
+    [
+        "Promotion",
+        "Senior citizen",
+        "PWD",
+        "Student",
+        "Loyalty",
+        "Birthday",
+        "Referral",
+        "Employee"
+    ];
+    private static readonly (string Name, int Mask)[] Weekdays =
+    [
+        ("Mon", 1 << 0),
+        ("Tue", 1 << 1),
+        ("Wed", 1 << 2),
+        ("Thu", 1 << 3),
+        ("Fri", 1 << 4),
+        ("Sat", 1 << 5),
+        ("Sun", 1 << 6)
+    ];
+    private static readonly string[] EligibleIdTypes = ["Senior Citizen", "PWD", "Student"];
+
+    private string Name = "";
+    private string Code = "";
+    private string Type = "Percent";
+    private decimal Value = 10m;
+    private string Category = "Promotion";
+    private bool RequiresVerification;
+    private string? VerificationIdType;
+    private decimal? MaximumDiscountAmount;
+    private decimal? MinimumWeightKg;
+    private int? UsesPerCustomer;
+    private int? UsesPerCustomerBeforeFirstOrder;
+    private bool ExcludeAddOns = true;
+    private int ValidDaysMask;
+    private decimal? MinimumOrderAmount;
+    private decimal? MinimumQuantity;
+    private bool FirstOrderOnly;
+    private string EligibleService = "";
+    private DateTime? StartDate;
+    private DateTime? EndDate;
+    private int? UsageLimit;
+    private string Status = "Active";
+
+    protected override void OnInitialized()
+    {
+        if (Discount is not null)
+        {
+            Name = Discount.Name;
+            Code = Discount.Code;
+            Type = Discount.Type == "Fixed" ? "Fixed amount" : Discount.Type;
+            Value = Discount.Value;
+            Category = Discount.Category;
+            RequiresVerification = Discount.RequiresVerification;
+            VerificationIdType = Discount.VerificationIdType;
+            MinimumOrderAmount = Discount.MinimumOrderAmount > 0 ? Discount.MinimumOrderAmount : null;
+            MinimumQuantity = Discount.MinimumQuantity > 0 ? Discount.MinimumQuantity : null;
+            FirstOrderOnly = Discount.FirstOrderOnly;
+            EligibleService = Discount.EligibleService ?? "";
+            StartDate = Discount.StartsAt;
+            EndDate = Discount.EndsAt;
+            UsageLimit = Discount.UsageLimit;
+            MaximumDiscountAmount = Discount.MaximumDiscountAmount;
+            MinimumWeightKg = Discount.MinimumWeightKg > 0 ? Discount.MinimumWeightKg : null;
+            UsesPerCustomer = Discount.UsesPerCustomer;
+            ExcludeAddOns = Discount.ExcludeAddOns;
+            ValidDaysMask = Discount.ValidDaysMask;
+            Status = Discount.Status;
+            if (FirstOrderOnly)
+            {
+                UsesPerCustomerBeforeFirstOrder = UsesPerCustomer == 1 ? null : UsesPerCustomer;
+                UsesPerCustomer = 1;
+            }
+            ApplyServiceDefaults();
+            UpdateVerificationType();
+        }
+    }
+
+    private void ApplyCategoryDefaults()
+    {
+        RequiresVerification = Category is "Senior citizen" or "PWD";
+        VerificationIdType = Category switch
+        {
+            "Senior citizen" => "Senior Citizen",
+            "PWD" => "PWD",
+            _ => null
+        };
+        if (Discount is not null) return;
+
+        (Name, Code, Value) = Category switch
+        {
+            "Senior citizen" => ("Senior citizen discount", "SENIOR20", 20m),
+            "PWD" => ("PWD discount", "PWD20", 20m),
+            "Student" => ("Student discount", "STUDENT10", 10m),
+            "Loyalty" => ("Loyalty reward", "LOYALTY5", 5m),
+            "Birthday" => ("Birthday treat", "BIRTHDAY10", 10m),
+            "Referral" => ("Referral reward", "REFER10", 10m),
+            "Employee" => ("Employee discount", "STAFF10", 10m),
+            _ => ("", "", 10m)
+        };
+        Type = "Percent";
+    }
+
+    private void UpdateDiscountType()
+    {
+        if (Type != "Percent") MaximumDiscountAmount = null;
+    }
+
+    private bool HasSelectedService => !string.IsNullOrWhiteSpace(EligibleService);
+    private bool IsVerificationMandatory => Category is "Senior citizen" or "PWD";
+    private string SelectedServiceUnit => Services.FirstOrDefault(service => service.Name == EligibleService)?.Unit ?? "";
+    private bool SelectedServiceUsesWeight => SelectedServiceUnit.Equals("kg", StringComparison.OrdinalIgnoreCase);
+    private bool ShowsMinimumQuantity => !HasSelectedService || !SelectedServiceUsesWeight;
+    private bool ShowsMinimumWeight => !HasSelectedService || SelectedServiceUsesWeight;
+    private string QuantityUnit => HasSelectedService ? SelectedServiceUnit : "service units";
+
+    private void ApplyServiceDefaults()
+    {
+        if (!HasSelectedService) return;
+
+        if (SelectedServiceUsesWeight)
+        {
+            if (MinimumQuantity.HasValue)
+                MinimumWeightKg = Math.Max(MinimumWeightKg ?? 0, MinimumQuantity.Value);
+            MinimumQuantity = null;
+        }
+        else
+            MinimumWeightKg = null;
+    }
+
+    private void UpdateFirstOrderLimit()
+    {
+        if (FirstOrderOnly)
+        {
+            UsesPerCustomerBeforeFirstOrder = UsesPerCustomer;
+            UsesPerCustomer = 1;
+        }
+        else
+        {
+            UsesPerCustomer = UsesPerCustomerBeforeFirstOrder;
+            UsesPerCustomerBeforeFirstOrder = null;
+        }
+    }
+
+    private string DiscountSummary
+    {
+        get
+        {
+            var value = Type == "Percent"
+                ? $"{Value.ToString("0.##", CultureInfo.InvariantCulture)}% off"
+                : $"₱{Value.ToString("N2", CultureInfo.InvariantCulture)} off";
+            if (Type == "Percent" && MaximumDiscountAmount.HasValue)
+                value += $" (up to ₱{MaximumDiscountAmount.Value.ToString("N2", CultureInfo.InvariantCulture)})";
+
+            var parts = new List<string> { value };
+            if (!string.IsNullOrWhiteSpace(Name))
+                parts.Insert(0, Name.Trim());
+            if (Category != "Promotion")
+                parts.Add(Category);
+            if (!string.IsNullOrWhiteSpace(Code))
+                parts.Add($"code {Code.Trim().ToUpperInvariant()}");
+            parts.Add(string.IsNullOrWhiteSpace(EligibleService) ? "for any service" : $"for {EligibleService}");
+            if (MinimumOrderAmount > 0)
+                parts.Add($"minimum spend ₱{MinimumOrderAmount.Value.ToString("N2", CultureInfo.InvariantCulture)}");
+            if (MinimumQuantity > 0)
+                parts.Add($"minimum {MinimumQuantity.Value.ToString("0.##", CultureInfo.InvariantCulture)} {QuantityUnit}");
+            if (MinimumWeightKg > 0)
+                parts.Add($"minimum {MinimumWeightKg.Value.ToString("0.##", CultureInfo.InvariantCulture)} kg");
+            if (FirstOrderOnly)
+                parts.Add("first order only");
+            else if (UsesPerCustomer.HasValue)
+                parts.Add($"{UsesPerCustomer} use(s) per customer");
+            if (ValidDaysMask != 0)
+                parts.Add(string.Join("/", Weekdays.Where(day => IsWeekdaySelected(day.Mask)).Select(day => day.Name)));
+            else
+                parts.Add("every day");
+            if (StartDate.HasValue || EndDate.HasValue)
+                parts.Add($"valid {StartDate?.ToString("MMM d, yyyy", CultureInfo.InvariantCulture) ?? "any date"}–{EndDate?.ToString("MMM d, yyyy", CultureInfo.InvariantCulture) ?? "no end date"}");
+            if (UsageLimit.HasValue)
+                parts.Add($"up to {UsageLimit} total uses");
+            if (RequiresVerification)
+                parts.Add($"{VerificationIdType ?? "Eligibility"} ID check");
+            if (ExcludeAddOns)
+                parts.Add("excludes add-ons");
+            return $"{string.Join(", ", parts)}.";
+        }
+    }
+
+    private void UpdateVerificationType()
+    {
+        if (IsVerificationMandatory)
+        {
+            RequiresVerification = true;
+            VerificationIdType = Category == "PWD" ? "PWD" : "Senior Citizen";
+            return;
+        }
+
+        if (!RequiresVerification)
+        {
+            VerificationIdType = null;
+            return;
+        }
+
+        if (string.IsNullOrWhiteSpace(VerificationIdType))
+            VerificationIdType = EligibleIdTypes.FirstOrDefault(x =>
+                x.Equals(Category, StringComparison.OrdinalIgnoreCase)) ?? "Senior Citizen";
+    }
+
+    private bool IsWeekdaySelected(int mask) => (ValidDaysMask & mask) != 0;
+
+    private void ToggleWeekday(int mask) =>
+        ValidDaysMask = IsWeekdaySelected(mask) ? ValidDaysMask & ~mask : ValidDaysMask | mask;
+
+    private async Task Close() => await OnClose.InvokeAsync();
+
+    private async Task HandleSave()
+    {
+        var args = new DiscountSaveArgs(
+            Discount,
+            Name.Trim(),
+            Code.Trim().ToUpperInvariant(),
+            Type,
+            Value,
+            MinimumOrderAmount ?? 0,
+            MinimumQuantity ?? 0,
+            FirstOrderOnly,
+            EligibleService,
+            StartDate,
+            EndDate,
+            UsageLimit,
+            Category,
+            RequiresVerification,
+            RequiresVerification ? VerificationIdType : null,
+            MaximumDiscountAmount,
+            MinimumWeightKg ?? 0,
+            FirstOrderOnly ? 1 : UsesPerCustomer,
+            ExcludeAddOns,
+            ValidDaysMask,
+            Status
+        );
+        await OnSave.InvokeAsync(args);
+    }
+}

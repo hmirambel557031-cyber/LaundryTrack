@@ -1,0 +1,67 @@
+@*
+    LaundryTrack Modal: Edit Transaction
+    Allows administrators to adjust recorded payment amount, method, or timestamp.
+*@
+
+<div class="modal-backdrop" @onclick="Close">
+    <div class="modal-card" @onclick:stopPropagation="true">
+        <div class="modal-head">
+            <div>
+                <div class="eyebrow">PAYMENT TRANSACTION</div>
+                <h2>Edit transaction</h2>
+            </div>
+            <button class="close-btn" @onclick="Close" title="Close modal" aria-label="Close dialog">×</button>
+        </div>
+
+        <div class="form-grid">
+            <label>Amount paid (₱)
+                <input type="number" min="0.01" step="0.01" @bind="Amount" />
+            </label>
+            <label>Payment method
+                <select @bind="Method">
+                    <option value="Cash">Cash</option>
+                    <option value="GCash">GCash</option>
+                    <option value="Maya">Maya</option>
+                    <option value="Bank transfer">Bank transfer</option>
+                </select>
+            </label>
+            <label class="full">Date and time
+                <input type="datetime-local" @bind="PaymentDate" />
+            </label>
+        </div>
+
+        <div class="modal-actions">
+            <button class="btn-plain" @onclick="Close">Cancel</button>
+            <button class="btn-primary" @onclick="HandleSave">Save changes <span>→</span></button>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter, EditorRequired] public Payment Payment { get; set; } = null!;
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public EventCallback<EditPaymentSaveArgs> OnSave { get; set; }
+
+    public record EditPaymentSaveArgs(Payment Payment, decimal Amount, string Method, DateTime Date);
+
+    private decimal Amount;
+    private string Method = "Cash";
+    private DateTime PaymentDate = DateTime.Now;
+
+    protected override void OnInitialized()
+    {
+        if (Payment is not null)
+        {
+            Amount = Payment.Amount;
+            Method = Payment.Method;
+            PaymentDate = Payment.Date;
+        }
+    }
+
+    private async Task Close() => await OnClose.InvokeAsync();
+
+    private async Task HandleSave()
+    {
+        await OnSave.InvokeAsync(new EditPaymentSaveArgs(Payment, Amount, Method, PaymentDate));
+    }
+}

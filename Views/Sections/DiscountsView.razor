@@ -1,0 +1,139 @@
+@*
+    LaundryTrack View: Discounts
+    Promotional code management to configure percent-off or fixed deductions, spend criteria, and validity periods.
+*@
+@using System.Globalization
+
+<div>
+    <div class="page-heading">
+        <div>
+            <div class="eyebrow">FLEXIBLE SAVINGS FOR YOUR CUSTOMERS</div>
+            <h1>Discounts</h1>
+            <p class="subheading">Create codes and apply them to orders at drop-off.</p>
+        </div>
+        @if (CanManageDiscounts)
+        {
+            <button class="btn-primary" @onclick="() => OnNewDiscount.InvokeAsync()">
+                ＋ Create discount
+            </button>
+        }
+    </div>
+
+    <div class="panel full-panel">
+        <div class="panel-head pad-head">
+            <div>
+                <h2>Discount codes</h2>
+                <p>Inactive codes stay saved but are hidden from new orders. Existing orders keep their original discount.</p>
+            </div>
+            <span class="result-count">@Discounts.Count discounts</span>
+        </div>
+        <details class="table-collapse" open>
+            <summary>Discount codes</summary>
+            <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>DISCOUNT</th>
+                        <th>CATEGORY</th>
+                        <th>CODE</th>
+                        <th>SAVINGS</th>
+                        <th>CONDITIONS</th>
+                        <th>STATUS</th>
+                        <th>ACTIONS</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var discount in Discounts.OrderBy(x => x.Name))
+                    {
+                        <tr>
+                            <td><b>@discount.Name</b></td>
+                            <td>@discount.Category</td>
+                            <td><span class="tag">@discount.Code</span></td>
+                            <td>@DiscountLabel(discount)</td>
+                            <td>@DiscountConditionsLabel(discount)</td>
+                            <td>
+                                <span class="service-active @(discount.Status == "Active" ? "" : "inactive")">
+                                    <i></i>@discount.Status
+                                </span>
+                            </td>
+                            <td>
+                                <div class="record-actions">
+                                    @if (CanManageDiscounts)
+                                    {
+                                        <button class="action-small" @onclick="() => OnEditDiscount.InvokeAsync(discount)">Edit</button>
+                                        <button class="delete-link" @onclick="() => OnDeleteDiscount.InvokeAsync(discount)">Delete</button>
+                                    }
+                                </div>
+                            </td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+            @if (Discounts.Count == 0)
+            {
+                <div class="empty-state">
+                    <span>％</span>
+                    <b>No discounts yet</b>
+                    <small>Create a discount code to use it on an order.</small>
+                </div>
+            }
+        </div>
+        </details>
+    </div>
+</div>
+
+@code {
+    [Parameter] public List<Discount> Discounts { get; set; } = new();
+    [Parameter] public List<Order> Orders { get; set; } = new();
+    [Parameter] public string Role { get; set; } = "";
+    [Parameter] public EventCallback OnNewDiscount { get; set; }
+    [Parameter] public EventCallback<Discount> OnEditDiscount { get; set; }
+    [Parameter] public EventCallback<Discount> OnDeleteDiscount { get; set; }
+
+    private bool CanManageDiscounts => Role is "Owner / Admin" or "Manager";
+    private static readonly (string Name, int Mask)[] Weekdays =
+    [
+        ("Mon", 1 << 0),
+        ("Tue", 1 << 1),
+        ("Wed", 1 << 2),
+        ("Thu", 1 << 3),
+        ("Fri", 1 << 4),
+        ("Sat", 1 << 5),
+        ("Sun", 1 << 6)
+    ];
+
+    private string DiscountLabel(Discount discount) =>
+        discount.Type == "Percent"
+            ? $"{discount.Value:0.##}% off"
+            : $"₱{discount.Value.ToString("N2", CultureInfo.InvariantCulture)} off";
+
+    private string DiscountConditionsLabel(Discount discount)
+    {
+        var conditions = new List<string>();
+        if (discount.MinimumOrderAmount > 0)
+            conditions.Add($"Min. ₱{discount.MinimumOrderAmount:N2}");
+        if (discount.MinimumQuantity > 0)
+            conditions.Add($"Min. {discount.MinimumQuantity:0.##} units");
+        if (discount.FirstOrderOnly)
+            conditions.Add("First order only");
+        if (!string.IsNullOrEmpty(discount.EligibleService))
+            conditions.Add(discount.EligibleService);
+        if (discount.StartsAt.HasValue || discount.EndsAt.HasValue)
+            conditions.Add($"{discount.StartsAt?.ToString("MMM d") ?? "Any date"}–{discount.EndsAt?.ToString("MMM d, yyyy") ?? "No end"}");
+        if (discount.UsageLimit.HasValue)
+            conditions.Add($"{Orders.Count(o => o.DiscountCode == discount.Code)}/{discount.UsageLimit} uses");
+        if (discount.MaximumDiscountAmount.HasValue)
+            conditions.Add($"Cap ₱{discount.MaximumDiscountAmount:N2}");
+        if (discount.MinimumWeightKg > 0)
+            conditions.Add($"Min. {discount.MinimumWeightKg:0.##} kg");
+        if (discount.UsesPerCustomer.HasValue)
+            conditions.Add($"{discount.UsesPerCustomer} use(s)/customer");
+        if (discount.ValidDaysMask != 0)
+            conditions.Add(string.Join(", ", Weekdays.Where(day => (discount.ValidDaysMask & day.Mask) != 0).Select(day => day.Name)));
+        if (discount.ExcludeAddOns)
+            conditions.Add("Excludes add-ons");
+        if (discount.RequiresVerification)
+            conditions.Add($"{discount.VerificationIdType ?? "Eligibility"} ID check");
+        return conditions.Count == 0 ? "No conditions" : string.Join(" · ", conditions);
+    }
+}

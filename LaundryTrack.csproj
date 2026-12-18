@@ -1,0 +1,21 @@
+<Project Sdk="Microsoft.NET.Sdk.Web">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <BlazorDisableThrowNavigationException>true</BlazorDisableThrowNavigationException>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="MySqlConnector" Version="3.0.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Remove="LaundryTrack.Desktop\**\*.cs" />
+    <Content Remove="LaundryTrack.Desktop\**\*" />
+    <EmbeddedResource Remove="LaundryTrack.Desktop\**\*" />
+    <None Remove="LaundryTrack.Desktop\**\*" />
+  </ItemGroup>
+
+</Project>

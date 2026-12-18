@@ -1,0 +1,166 @@
+@*
+    Role-aware LaundryTrack overview dashboard.
+*@
+@using System.Globalization
+
+<div class="overview-page">
+    <header class="overview-heading">
+        <div class="overview-heading-copy">
+            <div class="eyebrow">@DateTime.Today.ToString("dddd · MMM d, yyyy", CultureInfo.InvariantCulture).ToUpperInvariant()</div>
+            <h1>@OverviewTitle</h1>
+            <p>@OverviewMessage</p>
+        </div>
+        <div class="overview-heading-actions">
+            @if (!string.IsNullOrWhiteSpace(ShopLocation))
+            {
+                <span class="shop-location-chip overview-location-chip" title="Shop location"><span aria-hidden="true">⌖</span>@ShopLocation</span>
+            }
+            <button type="button" class="overview-notification" title="Notifications" aria-label="Notifications">♧<i></i></button>
+            @if (Role != "Laundry attendant")
+            {
+                <button class="btn-primary overview-receive" @onclick="() => OnNewOrder.InvokeAsync()"><span class="plus">＋</span> New order</button>
+            }
+        </div>
+    </header>
+
+    <div class="overview-layout">
+        <div class="overview-primary">
+            <section class="floor-panel">
+                <div class="floor-panel-heading">
+                    <h2>On the floor</h2>
+                    <span>@(ActiveFloorCount == 0 ? "ALL CLEAR" : "IN PROGRESS")</span>
+                </div>
+                <div class="floor-stages">
+                    <article class="floor-stage">
+                        <div class="floor-stage-step"><i></i><small>01</small></div>
+                        <strong>@ReceivedCount</strong>
+                        <h3>Received</h3>
+                        <p><i class="stage-dot received-dot"></i>New orders waiting</p>
+                    </article>
+                    <article class="floor-stage">
+                        <div class="floor-stage-step"><i></i><small>02</small></div>
+                        <strong>@ProcessingCount</strong>
+                        <h3>In progress</h3>
+                        <p><i class="stage-dot processing-dot"></i>Being taken care of</p>
+                    </article>
+                    <article class="floor-stage">
+                        <div class="floor-stage-step"><i></i><small>03</small></div>
+                        <strong>@ReadyCount</strong>
+                        <h3>Ready for pickup</h3>
+                        <p><i class="stage-dot ready-dot"></i>Customers to notify</p>
+                    </article>
+                </div>
+            </section>
+
+            <section class="panel orders-panel overview-orders">
+                <div class="panel-head">
+                    <div><h2>Recent job orders</h2><p>Your latest laundry, all in one place.</p></div>
+                    <button class="text-link" @onclick='() => OnNavigate.InvokeAsync("orders")'>View all orders <span>→</span></button>
+                </div>
+                <details class="table-collapse" open>
+                    <summary>Recent job orders</summary>
+                    <div class="table-wrap">
+                    <table>
+                        <thead><tr><th>CLAIM TAG</th><th>CUSTOMER</th><th>SERVICE</th>@if (CanViewFinancials) { <th>AMOUNT</th> }<th>STATUS</th></tr></thead>
+                        <tbody>
+                            @foreach (var order in Orders.Take(4))
+                            {
+                                <tr>
+                                    <td><b class="overview-order-tag">@order.Tag</b><small class="cell-sub">@order.Received.ToString("MMM d · h:mm tt", CultureInfo.InvariantCulture)</small></td>
+                                    <td><div class="customer-cell"><span class="mini-avatar">@Initials(order.Customer)</span><span>@order.Customer</span></div></td>
+                                    <td>@order.Service<small class="cell-sub">@order.Quantity.ToString("0.0", CultureInfo.InvariantCulture) @(Services.FirstOrDefault(s => s.Name == order.Service)?.Unit ?? "kg")</small></td>
+                                    @if (CanViewFinancials) { <td><b>₱@order.Total.ToString("N2", CultureInfo.InvariantCulture)</b></td> }
+                                    <td><span class="status @StatusClass(order.Status)"><i></i>@order.Status</span></td>
+                                </tr>
+                            }
+                        </tbody>
+                    </table>
+                </div>
+                </details>
+                @if (Orders.Count == 0)
+                {
+                    <div class="overview-empty"><b>No job orders yet</b><span>New orders will show here as soon as laundry is received.</span></div>
+                }
+                <button class="mobile-view-all" @onclick='() => OnNavigate.InvokeAsync("orders")'>View all orders →</button>
+            </section>
+        </div>
+
+        <aside class="overview-rail">
+            @if (CanViewFinancials)
+            {
+                <section class="collected-card">
+                    <div class="collected-label">COLLECTED TODAY <span>₱</span></div>
+                    <strong>₱@TodaySales.ToString("N2", CultureInfo.InvariantCulture)</strong>
+                    <div class="collected-footer"><span>Payments received</span><button @onclick="() => OnNewPayment.InvokeAsync()">Record a payment <b>→</b></button></div>
+                </section>
+            }
+
+            <section class="pickup-queue-card">
+                <div class="pickup-queue-heading"><h2>Pickup queue</h2><span>@ReadyCount</span></div>
+                @if (ReadyCount == 0)
+                {
+                    <b>No orders waiting for pickup.</b><p>Orders marked ready will line up here so you can let customers know.</p>
+                }
+                else
+                {
+                    <b>@ReadyCount order@(ReadyCount == 1 ? " is" : "s are") waiting for pickup.</b>
+                    <p>Let customers know their laundry is ready.</p>
+                    <button class="queue-link" @onclick='() => OnNavigate.InvokeAsync("orders")'>View pickup orders <span>→</span></button>
+                }
+            </section>
+
+            <section class="panel quick-actions-panel">
+                <div class="panel-head"><div><h2>Quick actions</h2></div></div>
+                @if (Role != "Laundry attendant")
+                {
+                    <button class="overview-quick-action" @onclick="() => OnNewOrder.InvokeAsync()"><span class="quick-icon blue">＋</span><span><b>New order</b><small>Create a new job order</small></span><i>→</i></button>
+                    <button class="overview-quick-action" @onclick="() => OnNewPayment.InvokeAsync()"><span class="quick-icon green">₱</span><span><b>Record a payment</b><small>Log a customer payment</small></span><i>→</i></button>
+                    @if (Role is "Owner / Admin" or "Manager")
+                    {
+                        <button class="overview-quick-action" @onclick="() => OnNewCustomer.InvokeAsync()"><span class="quick-icon violet">♙</span><span><b>Add a customer</b><small>Save a new customer profile</small></span><i>→</i></button>
+                    }
+                }
+                else
+                {
+                    <button class="overview-quick-action" @onclick='() => OnNavigate.InvokeAsync("orders")'><span class="quick-icon blue">▧</span><span><b>View active orders</b><small>Update work in progress</small></span><i>→</i></button>
+                }
+            </section>
+        </aside>
+    </div>
+</div>
+
+@code {
+    [Parameter] public string CurrentUser { get; set; } = "";
+    [Parameter] public string ShopLocation { get; set; } = "";
+    [Parameter] public string Role { get; set; } = "";
+    [Parameter] public List<Order> Orders { get; set; } = new();
+    [Parameter] public List<Service> Services { get; set; } = new();
+    [Parameter] public List<Payment> Payments { get; set; } = new();
+    [Parameter] public EventCallback OnNewOrder { get; set; }
+    [Parameter] public EventCallback OnNewPayment { get; set; }
+    [Parameter] public EventCallback OnNewCustomer { get; set; }
+    [Parameter] public EventCallback<string> OnNavigate { get; set; }
+    [Parameter] public EventCallback<Order> OnAdvanceOrder { get; set; }
+
+    private string FirstName => CurrentUser.Split(' ').FirstOrDefault() ?? "";
+    private int ReceivedCount => Orders.Count(o => o.Status == "Received");
+    private int ProcessingCount => Orders.Count(o => o.Status == "Order Processing");
+    private int ReadyCount => Orders.Count(o => o.Status == "Ready for pickup");
+    private int ActiveFloorCount => ReceivedCount + ProcessingCount + ReadyCount;
+    private string OverviewTitle => ActiveFloorCount == 0 ? $"The floor is clear, {FirstName}." : $"Here's what's moving, {FirstName}.";
+    private string OverviewMessage => ActiveFloorCount == 0
+        ? "Nothing in the shop right now. Ready when the next bag comes in."
+        : $"There {(ActiveFloorCount == 1 ? "is" : "are")} {ActiveFloorCount} order{(ActiveFloorCount == 1 ? "" : "s")} moving through your shop.";
+    private decimal TodaySales => Payments.Where(p => p.Date.Date == DateTime.Today).Sum(p => p.Amount);
+    private bool CanViewFinancials => Role is "Owner / Admin" or "Manager";
+
+    private static string Initials(string name) => string.Join("", name.Split(' ', StringSplitOptions.RemoveEmptyEntries).Take(2).Select(x => x[0])).ToUpperInvariant();
+    private static string StatusClass(string status) => status switch
+    {
+        "Received" => "received",
+        "Order Processing" => "processing",
+        "Ready for pickup" => "ready",
+        "Released" => "released",
+        _ => ""
+    };
+}

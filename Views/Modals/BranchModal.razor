@@ -1,0 +1,135 @@
+@*
+    LaundryTrack Modal: Branch Profile
+    Creates or updates a shop branch with Google Maps location selection.
+*@
+
+<div class="modal-backdrop" @onclick="Close">
+    <div class="modal-card order-modal-card" @onclick:stopPropagation="true">
+        <div class="modal-head">
+            <div>
+                <div class="eyebrow">SHOP BRANCHES</div>
+                <h2>@(Branch is null ? "Add branch" : "Edit branch")</h2>
+            </div>
+            <button class="close-btn" @onclick="Close" title="Close modal" aria-label="Close dialog">×</button>
+        </div>
+
+        <div class="form-grid">
+            <label>Branch name
+                <input @bind="Name" placeholder="e.g. Main Branch — Mandaluyong" maxlength="100" />
+            </label>
+            <label>Status
+                <select @bind="Status">
+                    <option value="Active">Active</option>
+                    <option value="Inactive">Inactive</option>
+                </select>
+            </label>
+            <label>Branch type
+                <select @bind="BranchType">
+                    @foreach (var branchType in BranchService.BranchTypes)
+                    {
+                        <option value="@branchType">@branchType</option>
+                    }
+                </select>
+            </label>
+            <label>Branch manager
+                <select @bind="ManagerId">
+                    <option value="">No manager assigned</option>
+                    @foreach (var manager in EligibleManagers)
+                    {
+                        <option value="@manager.Id">@manager.Name</option>
+                    }
+                </select>
+                @if (Branch is null || !EligibleManagers.Any())
+                {
+                    <small>Assign a manager to this branch from Team access first.</small>
+                }
+            </label>
+            <label>Contact phone
+                <input @bind="Phone" placeholder="09XX XXX XXXX" maxlength="40" />
+            </label>
+            <div class="full">
+                <GoogleMapLocationPicker Label="Branch location (Google Maps)"
+                                         Placeholder="Search branch address or place on Google Maps"
+                                         Optional="false"
+                                         @bind-Address="Address"
+                                         @bind-Latitude="Latitude"
+                                         @bind-Longitude="Longitude"
+                                         @bind-PlaceId="PlaceId" />
+            </div>
+        </div>
+
+        <div class="modal-actions">
+            <button class="btn-plain" @onclick="Close">Cancel</button>
+            <button class="btn-primary" @onclick="HandleSave">
+                @(Branch is null ? "Save branch" : "Save changes") <span>→</span>
+            </button>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter] public Branch? Branch { get; set; }
+    [Parameter] public List<StaffMember> StaffMembers { get; set; } = new();
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public EventCallback<BranchSaveArgs> OnSave { get; set; }
+
+    public record BranchSaveArgs(
+        Branch? Original,
+        string Name,
+        string Address,
+        string Phone,
+        long? ManagerId,
+        string ManagerName,
+        string Status,
+        double? Latitude,
+        double? Longitude,
+        string? PlaceId,
+        string BranchType);
+
+    private string Name = "";
+    private string Address = "";
+    private string Phone = "";
+    private long? ManagerId;
+    private string Status = "Active";
+    private string BranchType = "Sub-branch";
+    private double? Latitude;
+    private double? Longitude;
+    private string? PlaceId;
+
+    protected override void OnInitialized()
+    {
+        if (Branch is null) return;
+        Name = Branch.Name;
+        Address = Branch.Address;
+        Phone = Branch.Phone;
+        ManagerId = Branch.ManagerId;
+        Status = Branch.Status;
+        BranchType = Branch.BranchType;
+        Latitude = Branch.Latitude;
+        Longitude = Branch.Longitude;
+        PlaceId = Branch.PlaceId;
+    }
+
+    private Task Close() => OnClose.InvokeAsync();
+
+    private IEnumerable<StaffMember> EligibleManagers => Branch is null
+        ? Enumerable.Empty<StaffMember>()
+        : StaffMembers.Where(staff => staff.Role == "Manager" && staff.BranchId == Branch.Id);
+
+    private Task HandleSave()
+    {
+        var manager = StaffMembers.FirstOrDefault(staff => staff.Id == ManagerId);
+        return OnSave.InvokeAsync(new BranchSaveArgs(
+            Branch,
+            Name.Trim(),
+            Address.Trim(),
+            Phone.Trim(),
+            ManagerId,
+            manager?.Name ?? "",
+            Status,
+            Latitude,
+            Longitude,
+            PlaceId,
+            BranchType));
+    }
+}

@@ -1,0 +1,96 @@
+@*
+    LaundryTrack Modal: Service Menu
+    Form to configure shop laundry services, units, pricing, and machine load capacities.
+*@
+
+<div class="modal-backdrop" @onclick="Close">
+    <div class="modal-card" @onclick:stopPropagation="true">
+        <div class="modal-head">
+            <div>
+                <div class="eyebrow">SERVICE MENU</div>
+                <h2>@(Service is null ? "Add service" : "Edit service")</h2>
+            </div>
+            <button class="close-btn" @onclick="Close" title="Close modal" aria-label="Close dialog">×</button>
+        </div>
+
+        <p class="service-form-intro">
+            @(Service is null ? "Create a service for your shop menu." : "Update the service details. Past orders keep their original price.")
+        </p>
+
+        <div class="service-form-grid">
+            <label>Service name
+                <input @bind="ServiceName" placeholder="e.g. Wash &amp; Fold" />
+            </label>
+            <label>Unit
+                <select @bind="Unit">
+                    <option value="kg">Kilogram (kg)</option>
+                    <option value="piece">Piece</option>
+                    <option value="load">Load</option>
+                </select>
+            </label>
+            <label>Price per unit (₱)
+                <input type="number" min="0.01" step="0.01" @bind="Price" placeholder="0.00" />
+            </label>
+            @if (Unit == "load")
+            {
+                <label>Maximum kg per load
+                    <input type="number" min="0.01" step="0.01" @bind="LoadCapacityKg" placeholder="e.g. 8.00" />
+                </label>
+            }
+            <label>Status
+                <select @bind="Status">
+                    <option value="Active">Active</option>
+                    <option value="Inactive">Inactive</option>
+                </select>
+            </label>
+        </div>
+
+        <div class="modal-actions">
+            <button class="btn-plain" @onclick="Close">Cancel</button>
+            <button class="btn-primary" @onclick="HandleSave">
+                @(Service is null ? "Create service" : "Save changes") <span>→</span>
+            </button>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter] public Service? Service { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public EventCallback<ServiceSaveArgs> OnSave { get; set; }
+
+    public record ServiceSaveArgs(string? OriginalName, string ServiceName, string Unit, decimal Price, decimal? LoadCapacityKg, string Status);
+
+    private string ServiceName = "";
+    private string Unit = "kg";
+    private decimal Price = 85m;
+    private decimal LoadCapacityKg = 8m;
+    private string Status = "Active";
+
+    protected override void OnInitialized()
+    {
+        if (Service is not null)
+        {
+            ServiceName = Service.Name;
+            Unit = Service.Unit;
+            Price = Service.Price;
+            LoadCapacityKg = Service.LoadCapacityKg ?? 8m;
+            Status = Service.Status;
+        }
+    }
+
+    private async Task Close() => await OnClose.InvokeAsync();
+
+    private async Task HandleSave()
+    {
+        var args = new ServiceSaveArgs(
+            Service?.Name,
+            ServiceName.Trim(),
+            Unit,
+            Price,
+            Unit == "load" ? LoadCapacityKg : null,
+            Status
+        );
+        await OnSave.InvokeAsync(args);
+    }
+}

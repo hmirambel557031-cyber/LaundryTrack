@@ -1,0 +1,191 @@
+@*
+    LaundryTrack View: Reports
+    Shop intelligence reporting on gross collections, stage breakdowns, and popular services.
+*@
+@using System.Globalization
+
+<div>
+    <div class="page-heading">
+        <div>
+            <div class="eyebrow">A LITTLE CLARITY GOES A LONG WAY</div>
+            <h1>Shop reports</h1>
+            <p class="subheading">Your shop at a glance, with room to grow.</p>
+            @if (Role is "Owner / Admin" or "Manager")
+            {
+                <button class="btn-primary report-export-button" @onclick="ExportPdf">Generate PDF</button>
+            }
+        </div>
+        <button class="btn-outline" @onclick="ToggleDateRange">▦ @DateRange</button>
+    </div>
+
+    <div class="report-summary">
+        <div>
+            <span>GROSS SALES · @DateRange.ToUpperInvariant()</span>
+            <strong>₱@RangePayments.Sum(p => p.Amount).ToString("N2", CultureInfo.InvariantCulture)</strong>
+            <small>Recorded payments</small>
+        </div>
+        <div>
+            <span>ORDERS RECEIVED</span>
+            <strong>@Orders.Count</strong>
+            <small>Across all statuses</small>
+        </div>
+        <div>
+            <span>AVG. ORDER VALUE</span>
+            <strong>₱@((Orders.Count == 0 ? 0m : Orders.Average(o => o.Total)).ToString("N2", CultureInfo.InvariantCulture))</strong>
+            <small>Per job order</small>
+        </div>
+        <div>
+            <span>STILL TO COLLECT</span>
+            <strong>₱@TotalOutstanding.ToString("N2", CultureInfo.InvariantCulture)</strong>
+            <small>Customer balances</small>
+        </div>
+    </div>
+
+    <div class="dashboard-grid report-grid">
+        <div class="panel">
+            <div class="panel-head">
+                <div>
+                    <h2>Order status</h2>
+                    <p>Where each load is in its journey.</p>
+                </div>
+            </div>
+            <div class="status-breakdown">
+                @foreach (var status in new[] {
+                    ("Received", "received", ReceivedCount),
+                    ("Order Processing", "processing", ProcessingCount),
+                    ("Ready for pickup", "ready", ReadyCount),
+                    ("Released", "released", Orders.Count(o => o.Status == "Released"))
+                })
+                {
+                    <div class="status-row">
+                        <div>
+                            <span class="status @status.Item2"><i></i>@status.Item1</span>
+                            <b>@status.Item3</b>
+                        </div>
+                        <div class="progress-track">
+                            <span class="@status.Item2" style="width:@(Orders.Count == 0 ? 0 : Math.Max(6, status.Item3 * 100 / Orders.Count))%"></span>
+                        </div>
+                    </div>
+                }
+            </div>
+        </div>
+
+        <div class="panel">
+            <div class="panel-head">
+                <div>
+                    <h2>Popular services</h2>
+                    <p>What customers are bringing in.</p>
+                </div>
+            </div>
+            <div class="popular-list">
+                @foreach (var s in Services.OrderByDescending(s => Orders.Count(o => o.Service == s.Name)).Take(5))
+                {
+                    var qty = Orders.Count(o => o.Service == s.Name);
+                    <div>
+                        <span class="popular-icon">✳</span>
+                        <span class="popular-name">
+                            <b>@s.Name</b>
+                            <small>₱@s.Price.ToString("N2", CultureInfo.InvariantCulture) / @s.Unit</small>
+                        </span>
+                        <span class="popular-total">@qty <small>orders</small></span>
+                    </div>
+                }
+            </div>
+        </div>
+    </div>
+
+    <div class="panel full-panel">
+        <div class="panel-head pad-head">
+            <div>
+                <h2>Daily sales summary</h2>
+                <p>Collected payments by day for @DateRange.ToLowerInvariant().</p>
+            </div>
+            <span class="summary-pill">LIVE SUMMARY</span>
+        </div>
+        <details class="table-collapse" open>
+            <summary>Daily sales summary</summary>
+            <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>SUMMARY DATE</th>
+                        <th>TRANSACTIONS</th>
+                        <th>GROSS SALES</th>
+                        <th>REMARKS</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var group in RangePayments.GroupBy(p => p.Date.Date).OrderByDescending(g => g.Key))
+                    {
+                        <tr>
+                            <td><b>@group.Key.ToString("MMMM d, yyyy")</b></td>
+                            <td>@group.Count()</td>
+                            <td><b>₱@group.Sum(p => p.Amount).ToString("N2", CultureInfo.InvariantCulture)</b></td>
+                            <td>Daily collection</td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        </details>
+    </div>
+</div>
+
+@code {
+    [Parameter] public List<Order> Orders { get; set; } = new();
+    [Parameter] public List<Service> Services { get; set; } = new();
+    [Parameter] public List<Payment> Payments { get; set; } = new();
+    [Parameter] public string Role { get; set; } = "";
+    [Parameter] public EventCallback<List<string>> OnExportPdf { get; set; }
+
+    private string DateRange = "This week";
+
+    private int ReceivedCount => Orders.Count(o => o.Status == "Received");
+    private int ProcessingCount => Orders.Count(o => o.Status == "Order Processing");
+    private int ReadyCount => Orders.Count(o => o.Status == "Ready for pickup");
+    private decimal Balance(Order o) => Math.Max(0, o.Total - Payments.Where(p => p.Tag == o.Tag).Sum(p => p.Amount));
+    private decimal TotalOutstanding => Orders.Sum(Balance);
+
+    private IEnumerable<Payment> RangePayments => DateRange == "Today"
+        ? Payments.Where(p => p.Date.Date == DateTime.Today)
+        : Payments.Where(p => p.Date.Date >= DateTime.Today.AddDays(-6) && p.Date.Date <= DateTime.Today);
+
+    private void ToggleDateRange() => DateRange = DateRange == "This week" ? "Today" : "This week";
+
+    private async Task ExportPdf()
+    {
+        var lines = new List<string>
+        {
+            $"Period: {DateRange} ({(DateRange == "Today" ? DateTime.Today : DateTime.Today.AddDays(-6)):MMMM d, yyyy} - {DateTime.Today:MMMM d, yyyy})",
+            $"Generated: {DateTime.Now:MMMM d, yyyy h:mm tt}",
+            "",
+            $"Gross sales: PHP {RangePayments.Sum(p => p.Amount):N2}",
+            $"Recorded transactions: {RangePayments.Count()}",
+            $"Orders received: {Orders.Count}",
+            $"Average order value: PHP {(Orders.Count == 0 ? 0m : Orders.Average(o => o.Total)):N2}",
+            $"Outstanding customer balances: PHP {TotalOutstanding:N2}",
+            "",
+            "ORDER STATUS"
+        };
+
+        lines.AddRange(new[]
+        {
+            ("Received", ReceivedCount),
+            ("Order Processing", ProcessingCount),
+            ("Ready for pickup", ReadyCount),
+            ("Released", Orders.Count(o => o.Status == "Released"))
+        }.Select(x => $"{x.Item1}: {x.Item2}"));
+
+        lines.Add("");
+        lines.Add("POPULAR SERVICES");
+        lines.AddRange(Services.OrderByDescending(s => Orders.Count(o => o.Service == s.Name)).Take(5)
+            .Select(s => $"{s.Name} - {Orders.Count(o => o.Service == s.Name)} orders - PHP {s.Price:N2} per {s.Unit}"));
+
+        lines.Add("");
+        lines.Add("DAILY SALES");
+        lines.AddRange(RangePayments.GroupBy(p => p.Date.Date).OrderByDescending(g => g.Key)
+            .Select(g => $"{g.Key:MMMM d, yyyy}: {g.Count()} transactions - PHP {g.Sum(p => p.Amount):N2}"));
+
+        await OnExportPdf.InvokeAsync(lines);
+    }
+}

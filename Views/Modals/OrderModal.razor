@@ -1,0 +1,236 @@
+@*
+    LaundryTrack Modal: New Job Order
+    Enables staff to create new job orders for new or returning customers with service and discount calculations.
+*@
+@using System.Globalization
+@using LaundryTrack.Services
+
+<div class="modal-backdrop" @onclick="Close">
+    <div class="modal-card order-modal-card" @onclick:stopPropagation="true">
+        <div class="modal-head">
+            <div>
+                <div class="eyebrow">NEW JOB ORDER</div>
+                <h2>New order</h2>
+            </div>
+            <button class="close-btn" @onclick="Close" title="Close modal" aria-label="Close dialog">×</button>
+        </div>
+
+        <div class="customer-choice">
+            <button class="customer-choice-button @(IsNewCustomer ? "selected" : "")" @onclick="() => SetCustomerMode(true)">
+                ＋ New customer
+            </button>
+            <button class="customer-choice-button @(!IsNewCustomer ? "selected" : "")" @onclick="() => SetCustomerMode(false)">
+                Previous customer
+            </button>
+        </div>
+
+        @if (IsNewCustomer)
+        {
+            <div class="form-grid">
+                <label>First name
+                    <input @bind="FirstName" @bind:event="oninput" @bind:after="NormalizeFirstName" placeholder="e.g. Alex" />
+                </label>
+                <label>Last name
+                    <input @bind="LastName" @bind:event="oninput" @bind:after="NormalizeLastName" placeholder="e.g. Rivera" />
+                </label>
+                <label>Contact number
+                    <input @bind="PhoneNumber" @bind:event="oninput" @bind:after="ResetDiscountVerification" placeholder="09XX XXX XXXX" />
+                </label>
+                <div class="full">
+                    <CustomerLocationPicker ShopLatitude="@ShopLatitude"
+                                            ShopLongitude="@ShopLongitude"
+                                            DeliveryRadiusKm="@DeliveryRadiusKm"
+                                            @bind-Value="Location" />
+                </div>
+            </div>
+        }
+        else
+        {
+            <label class="customer-picker-label">Search previous customers
+                <select class="customer-picker" @bind="SelectedCustomerId" @bind:after="ResetDiscountVerification">
+                    <option value="0">Choose a customer</option>
+                    @foreach (var c in Customers)
+                    {
+                        <option value="@c.Id">@c.Name · @c.Phone</option>
+                    }
+                </select>
+                <small>Select an existing customer profile to attach to this job order.</small>
+            </label>
+        }
+
+        <div class="form-grid order-extra-fields">
+            <label>Service
+                <select @bind="SelectedService">
+                    @foreach (var s in Services.Where(x => x.Status == "Active"))
+                    {
+                        <option value="@s.Name">@s.Name · ₱@s.Price.ToString("N2", CultureInfo.InvariantCulture)/@s.Unit</option>
+                    }
+                </select>
+            </label>
+            <label>Quantity <span class="field-unit">(@SelectedServiceUnit)</span>
+                <input type="number" min="0.01" step="@QuantityStep" @bind="Quantity" />
+            </label>
+            <label class="full">Discount code
+                <select @bind="AppliedDiscountCode" @bind:after="ResetDiscountVerification">
+                    <option value="">No discount</option>
+                    @foreach (var d in Discounts.Where(x => x.Status == "Active"))
+                    {
+                        var reason = GetDiscountIneligibility(d, EstimateSubtotal, SelectedService, Quantity, IsFirstOrder);
+                        <option value="@d.Code" disabled="@(!string.IsNullOrEmpty(reason) && AppliedDiscountCode != d.Code)">
+                            @d.Code · @d.Name (@(d.Type == "Percent" ? $"{d.Value:0.##}% off" : $"₱{d.Value:N2} off"))@(d.MaximumDiscountAmount.HasValue ? $" (up to ₱{d.MaximumDiscountAmount:N2})" : "")@(!string.IsNullOrEmpty(reason) ? $" — {reason}" : "")
+                        </option>
+                    }
+                </select>
+            </label>
+            @if (ActiveDiscount is not null && !string.IsNullOrEmpty(GetDiscountIneligibility(ActiveDiscount, EstimateSubtotal, SelectedService, Quantity, IsFirstOrder)))
+            {
+                <small class="full discount-condition-error">@GetDiscountIneligibility(ActiveDiscount, EstimateSubtotal, SelectedService, Quantity, IsFirstOrder)</small>
+            }
+            @if (ActiveDiscount?.RequiresVerification == true)
+            {
+                <label class="checkbox-field full discount-verification">
+                    <input type="checkbox" @bind="DiscountEligibilityVerified" />
+                    I checked the customer's @(ActiveDiscount.VerificationIdType ?? "eligibility") ID in person (do not record the ID number).
+                </label>
+            }
+            <label class="full">Notes for the team
+                <input @bind="Notes" placeholder="Special instructions, fabric care, stains, preferences…" />
+            </label>
+        </div>
+
+        <div class="estimate">
+            <div>
+                <small>ESTIMATED TOTAL</small>
+                <b>₱@EstimatedTotal.ToString("N2", CultureInfo.InvariantCulture)</b>
+            </div>
+            <span>@(AppliedDiscountAmount > 0 ? $"Discount ₱{AppliedDiscountAmount:N2} applied" : $"Subtotal ₱{EstimateSubtotal:N2}")</span>
+        </div>
+
+        <div class="modal-actions">
+            <button class="btn-plain" @onclick="Close">Cancel</button>
+            <button class="btn-primary"
+                    @onclick="HandleSave"
+                    disabled="@(ActiveDiscount?.RequiresVerification == true && !DiscountEligibilityVerified)">
+                Create job order <span>→</span>
+            </button>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter] public List<Customer> Customers { get; set; } = new();
+    [Parameter] public List<Service> Services { get; set; } = new();
+    [Parameter] public List<Discount> Discounts { get; set; } = new();
+    [Parameter] public List<Order> Orders { get; set; } = new();
+    [Parameter] public double? ShopLatitude { get; set; }
+    [Parameter] public double? ShopLongitude { get; set; }
+    [Parameter] public double DeliveryRadiusKm { get; set; } = 5;
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public EventCallback<OrderCreationArgs> OnSave { get; set; }
+
+    public record OrderCreationArgs(
+        bool IsNewCustomer,
+        long CustomerId,
+        string FirstName,
+        string LastName,
+        string PhoneNumber,
+        CustomerLocationSelection? Location,
+        string ServiceName,
+        decimal Quantity,
+        string DiscountCode,
+        decimal DiscountAmount,
+        bool DiscountEligibilityVerified,
+        string Notes,
+        decimal Total
+    );
+
+    private bool IsNewCustomer = false;
+    private long SelectedCustomerId = 0;
+    private string FirstName = "";
+    private string LastName = "";
+    private string PhoneNumber = "";
+    private CustomerLocationSelection? Location;
+    private string SelectedService = "";
+    private decimal Quantity = 4.5m;
+    private string AppliedDiscountCode = "";
+    private bool DiscountEligibilityVerified;
+    private string Notes = "";
+
+    protected override void OnInitialized()
+    {
+        SelectedService = Services.FirstOrDefault(x => x.Status == "Active")?.Name ?? "";
+    }
+
+    private void SetCustomerMode(bool isNew)
+    {
+        IsNewCustomer = isNew;
+        SelectedCustomerId = 0;
+        FirstName = "";
+        LastName = "";
+        PhoneNumber = "";
+        Location = null;
+        AppliedDiscountCode = "";
+        DiscountEligibilityVerified = false;
+    }
+
+    private string SelectedServiceUnit => Services.FirstOrDefault(x => x.Name == SelectedService)?.Unit ?? "kg";
+    private string QuantityStep => SelectedServiceUnit.Equals("kg", StringComparison.OrdinalIgnoreCase) ? "0.01" : "1";
+    private decimal EstimateSubtotal => (Services.FirstOrDefault(x => x.Name == SelectedService)?.Price ?? 0) * Quantity;
+    private string SelectedCustomerPhone => IsNewCustomer
+        ? PhoneNumber
+        : Customers.FirstOrDefault(x => x.Id == SelectedCustomerId)?.Phone ?? "";
+    private bool IsFirstOrder => !DiscountRules.HasPreviousOrders(
+        IsNewCustomer ? null : SelectedCustomerId,
+        SelectedCustomerPhone,
+        Orders);
+    private Discount? ActiveDiscount => Discounts.FirstOrDefault(x => x.Code == AppliedDiscountCode && x.Status == "Active");
+    private decimal AppliedDiscountAmount
+    {
+        get
+        {
+            var d = ActiveDiscount;
+            if (d is null || !string.IsNullOrEmpty(GetDiscountIneligibility(d, EstimateSubtotal, SelectedService, Quantity, IsFirstOrder))) return 0;
+            if (d.RequiresVerification && !DiscountEligibilityVerified) return 0;
+            return DiscountRules.CalculateAmount(d, EstimateSubtotal);
+        }
+    }
+    private decimal EstimatedTotal => Math.Max(0, EstimateSubtotal - AppliedDiscountAmount);
+
+    private void ResetDiscountVerification() => DiscountEligibilityVerified = false;
+
+    private string GetDiscountIneligibility(Discount discount, decimal subtotal, string service, decimal quantity, bool isFirstOrder)
+    {
+        var selectedService = Services.FirstOrDefault(x => x.Name == service);
+        if (selectedService is null) return "Choose an active service.";
+        return DiscountRules.GetIneligibility(
+            discount, subtotal, service, selectedService.Unit, quantity, isFirstOrder,
+            SelectedCustomerPhone, Orders, DateTime.Today) ?? "";
+    }
+
+    private async Task Close() => await OnClose.InvokeAsync();
+
+    private void NormalizeFirstName() => FirstName = NameText.CapitalizeWords(FirstName);
+    private void NormalizeLastName() => LastName = NameText.CapitalizeWords(LastName);
+
+    private async Task HandleSave()
+    {
+        NormalizeFirstName();
+        NormalizeLastName();
+        var args = new OrderCreationArgs(
+            IsNewCustomer,
+            SelectedCustomerId,
+            FirstName.Trim(),
+            LastName.Trim(),
+            PhoneNumber.Trim(),
+            Location,
+            SelectedService,
+            Quantity,
+            AppliedDiscountCode,
+            AppliedDiscountAmount,
+            DiscountEligibilityVerified,
+            Notes,
+            EstimatedTotal
+        );
+        await OnSave.InvokeAsync(args);
+    }
+}

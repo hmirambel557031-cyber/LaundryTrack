@@ -1,0 +1,23 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <ApplicationIcon>Assets\LaundryTrack.ico</ApplicationIcon>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <EnableWindowsTargeting>true</EnableWindowsTargeting>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\LaundryTrack.csproj" />
+    <PackageReference Include="Microsoft.Web.WebView2" Version="1.0.3179.45" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <Resource Include="..\wwwroot\laundrytrack-logo.jpg" Link="Assets\LaundryTrackLogo.jpg" />
+    <Resource Include="Assets\LaundryTrack.ico" />
+    <Content Include="MapPicker\index.html" CopyToOutputDirectory="PreserveNewest" />
+    <Content Include="..\appsettings.Local.json"
+             Link="appsettings.Local.json"
+             CopyToOutputDirectory="PreserveNewest"
+             Condition="Exists('..\appsettings.Local.json')" />
+  </ItemGroup>
+</Project>

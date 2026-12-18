@@ -1,0 +1,126 @@
+@*
+    LaundryTrack Modal: Customer Record
+    Form to add a new customer or update an existing customer profile.
+*@
+
+<div class="modal-backdrop" @onclick="Close">
+    <div class="modal-card" @onclick:stopPropagation="true">
+        <div class="modal-head">
+            <div>
+                <div class="eyebrow">CUSTOMER RECORD</div>
+                <h2>@(Customer is null ? "Add customer" : "Edit customer")</h2>
+            </div>
+            <button class="close-btn" @onclick="Close" title="Close modal" aria-label="Close dialog">×</button>
+        </div>
+
+        <div class="form-grid">
+            <label>First name
+                <input @bind="First" @bind:event="oninput" @bind:after="NormalizeFirst" placeholder="e.g. Alex" />
+            </label>
+            <label>Last name
+                <input @bind="Last" @bind:event="oninput" @bind:after="NormalizeLast" placeholder="e.g. Rivera" />
+            </label>
+            <label>Phone number
+                <input @bind="Phone" placeholder="09XX XXX XXXX" />
+            </label>
+            <label>Date of birth
+                <input type="date" @bind="DateOfBirth" max="@DateTime.Today.ToString("yyyy-MM-dd")" />
+            </label>
+            <label>Gender
+                <select @bind="Gender">
+                    <option value="">Prefer not to say</option>
+                    <option>Female</option>
+                    <option>Male</option>
+                    <option>Non-binary</option>
+                    <option>Other</option>
+                </select>
+            </label>
+            <label>Civil status
+                <select @bind="CivilStatus">
+                    <option value="">Not specified</option>
+                    <option>Single</option>
+                    <option>Married</option>
+                    <option>Widowed</option>
+                    <option>Separated</option>
+                    <option>Divorced</option>
+                </select>
+            </label>
+            <label>Occupation
+                <input @bind="Occupation" placeholder="e.g. Teacher" />
+            </label>
+            <div class="full">
+                <CustomerLocationPicker ShopLatitude="@ShopLatitude"
+                                        ShopLongitude="@ShopLongitude"
+                                        DeliveryRadiusKm="@DeliveryRadiusKm"
+                                        @bind-Value="Location" />
+                @if (Customer is { HasCoordinates: false } && !string.IsNullOrWhiteSpace(Customer.Address))
+                {
+                    <small class="field-help">This customer has a saved address without a map pin. Pick its location again before saving changes.</small>
+                }
+            </div>
+        </div>
+
+        <div class="modal-actions">
+            <button class="btn-plain" @onclick="Close">Cancel</button>
+            <button class="btn-primary" @onclick="HandleSave">
+                @(Customer is null ? "Save customer" : "Save changes") <span>→</span>
+            </button>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter] public Customer? Customer { get; set; }
+    [Parameter] public double? ShopLatitude { get; set; }
+    [Parameter] public double? ShopLongitude { get; set; }
+    [Parameter] public double DeliveryRadiusKm { get; set; } = 5;
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public EventCallback<(Customer? Original, string First, string Last, string Phone, CustomerLocationSelection? Location,
+        DateTime? DateOfBirth, string Gender, string CivilStatus, string Occupation)> OnSave { get; set; }
+
+    private string First = "";
+    private string Last = "";
+    private string Phone = "";
+    private DateTime? DateOfBirth;
+    private string Gender = "";
+    private string CivilStatus = "";
+    private string Occupation = "";
+    private CustomerLocationSelection? Location;
+
+    protected override void OnInitialized()
+    {
+        if (Customer is not null)
+        {
+            First = Customer.First;
+            Last = Customer.Last;
+            Phone = Customer.Phone;
+            DateOfBirth = Customer.DateOfBirth;
+            Gender = Customer.Gender;
+            CivilStatus = Customer.CivilStatus;
+            Occupation = Customer.Occupation;
+            if (Customer.HasCoordinates)
+            {
+                Location = new CustomerLocationSelection(
+                    Customer.Address,
+                    Customer.Latitude!.Value,
+                    Customer.Longitude!.Value,
+                    Customer.UnitNumber,
+                    Customer.Landmark,
+                    Customer.PlaceId);
+            }
+        }
+    }
+
+    private async Task Close() => await OnClose.InvokeAsync();
+
+    private void NormalizeFirst() => First = NameText.CapitalizeWords(First);
+    private void NormalizeLast() => Last = NameText.CapitalizeWords(Last);
+
+    private async Task HandleSave()
+    {
+        NormalizeFirst();
+        NormalizeLast();
+        await OnSave.InvokeAsync((Customer, First.Trim(), Last.Trim(), Phone.Trim(), Location,
+            DateOfBirth, Gender.Trim(), CivilStatus.Trim(), Occupation.Trim()));
+    }
+}

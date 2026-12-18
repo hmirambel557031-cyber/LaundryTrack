@@ -1,0 +1,374 @@
+@*
+    LaundryTrack View: Revenue
+    Sales analytics interface providing period-over-period and cross-branch comparisons and transaction receipts.
+*@
+@using System.Globalization
+
+<div>
+    <div class="page-heading">
+        <div>
+            <div class="eyebrow">OWNER WORKSPACE</div>
+            <h1>Revenue</h1>
+            <p class="subheading">A quick look at your shop's sales.</p>
+        </div>
+        <div class="pos-toolbar">
+            @if (ShowBranchComparison)
+            {
+                <label class="branch-metric-control">
+                    Metric:
+                    <select class="compare-period"
+                            @bind="BranchMetric"
+                            aria-label="Branch comparison metric">
+                        <option value="Sales">Sales</option>
+                        <option value="Expenses">Expenses</option>
+                        <option value="Profit">Profit estimate</option>
+                    </select>
+                </label>
+            }
+            <select class="compare-period" @bind="ComparePeriod" @bind:after="PeriodChangedAsync">
+                <option value="Week">Week</option>
+                <option value="Month">Month</option>
+            </select>
+            <button class="btn-outline" @onclick="ToggleCompare">
+                @(ShowComparison ? "Hide comparison" : "Compare period")
+            </button>
+        </div>
+    </div>
+
+    <div class="pos-hero">
+        <div>
+            <div class="eyebrow">PAYMENTS COLLECTED @DateRange.ToUpperInvariant()</div>
+            <h2>₱@RangePayments.Sum(p => p.Amount).ToString("N2", CultureInfo.InvariantCulture)</h2>
+            <p>From @RangePayments.Count() recorded payments</p>
+        </div>
+        <div class="pos-hero-icon">₱</div>
+    </div>
+
+    @if (ShowComparison && ShowBranchComparison)
+    {
+        <div class="panel branch-comparison-panel">
+            <div class="panel-head pad-head">
+                <div>
+                    <h2>Branch @BranchMetricLabel comparison</h2>
+                    <p>@BranchComparisonTitle</p>
+                </div>
+                <div class="chart-legend">
+                    <span><i class="legend-current"></i>Current</span>
+                    <span><i class="legend-previous"></i>Previous</span>
+                </div>
+            </div>
+            @if (BranchMetric == "Profit")
+            {
+                <p class="branch-comparison-note">Estimated profit is payments collected minus recorded expenses (including stock-in supply costs).</p>
+            }
+            @if (BranchSales.Count == 0)
+            {
+                <p class="branch-comparison-empty">No active branches to compare.</p>
+            }
+            else
+            {
+                <div class="branch-comparison-list">
+                    <div class="branch-comparison-header">
+                        <span>BRANCH</span>
+                        <span>CURRENT VS PREVIOUS</span>
+                        <span>CURRENT / PREVIOUS</span>
+                    </div>
+                    @foreach (var branch in BranchSales)
+                    {
+                        var currentValue = BranchValue(branch, current: true);
+                        var previousValue = BranchValue(branch, current: false);
+                        <div class="branch-comparison-row">
+                            <b>@branch.BranchName</b>
+                            <div class="branch-comparison-bars" aria-label="@($"{branch.BranchName}: current {BranchMetricLabel} {FormatPeso(currentValue)}, previous {BranchMetricLabel} {FormatPeso(previousValue)}")">
+                                <div class="branch-comparison-track">
+                                    <span class="@BranchBarClass(currentValue, "current")" style="width:@BranchBarWidth(currentValue)%"></span>
+                                </div>
+                                <div class="branch-comparison-track">
+                                    <span class="@BranchBarClass(previousValue, "previous")" style="width:@BranchBarWidth(previousValue)%"></span>
+                                </div>
+                            </div>
+                            <span class="branch-comparison-amounts">
+                                <b>@FormatPeso(currentValue)</b>
+                                <span>@FormatPeso(previousValue)</span>
+                            </span>
+                        </div>
+                    }
+                </div>
+                <div class="comparison-total">
+                    <span>Total current <b>@FormatPeso(BranchTotalCurrent)</b></span>
+                    <span>Total previous <b>@FormatPeso(BranchTotalPrevious)</b></span>
+                    <b class="comparison-change @(BranchTotalChange >= 0 ? "positive" : "negative")">
+                        @(BranchTotalChange >= 0 ? "▲" : "▼") @Math.Abs(BranchTotalChange).ToString("0.0")%
+                    </b>
+                </div>
+            }
+        </div>
+    }
+
+    @if (ShowComparison)
+    {
+        <div class="panel comparison-panel">
+            <div class="panel-head pad-head">
+                <div>
+                    <h2>Sales comparison</h2>
+                    <p>@ComparisonTitle</p>
+                </div>
+                <div class="chart-legend">
+                    <span><i class="legend-current"></i>Current</span>
+                    <span><i class="legend-previous"></i>Previous</span>
+                </div>
+            </div>
+            <div class="comparison-chart">
+                @foreach (var point in ComparisonPoints)
+                {
+                    <div class="chart-group">
+                        <div class="chart-bars">
+                            <span class="chart-bar previous" style="height:@BarHeight(point.Previous)%" title="Previous: ₱@point.Previous:N2"></span>
+                            <span class="chart-bar current" style="height:@BarHeight(point.Current)%" title="Current: ₱@point.Current:N2"></span>
+                        </div>
+                        <small>@point.Label</small>
+                    </div>
+                }
+            </div>
+            <div class="comparison-total">
+                <span>Current <b>₱@ComparisonPoints.Sum(x => x.Current).ToString("N2", CultureInfo.InvariantCulture)</b></span>
+                <span>Previous <b>₱@ComparisonPoints.Sum(x => x.Previous).ToString("N2", CultureInfo.InvariantCulture)</b></span>
+                <b class="comparison-change @(ComparisonChange >= 0 ? "positive" : "negative")">
+                    @(ComparisonChange >= 0 ? "▲" : "▼") @Math.Abs(ComparisonChange).ToString("0.0")%
+                </b>
+            </div>
+        </div>
+    }
+
+    <div class="stat-grid">
+        <div class="stat-card">
+            <div class="stat-top">
+                <span>Completed orders</span>
+                <span class="stat-icon green">✓</span>
+            </div>
+            <strong>@Orders.Count(o => o.Status == "Released")</strong>
+            <div class="stat-foot">Released to customers</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-top">
+                <span>Open balances</span>
+                <span class="stat-icon amber">◷</span>
+            </div>
+            <strong>₱@TotalOutstanding.ToString("N2", CultureInfo.InvariantCulture)</strong>
+            <div class="stat-foot">Collected at pickup</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-top">
+                <span>Transactions</span>
+                <span class="stat-icon blue">▤</span>
+            </div>
+            <strong>@RangePayments.Count()</strong>
+            <div class="stat-foot">For @DateRange.ToLowerInvariant()</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-top">
+                <span>Average order</span>
+                <span class="stat-icon violet">↗</span>
+            </div>
+            <strong>₱@((Orders.Count == 0 ? 0m : Orders.Average(o => o.Total)).ToString("N2", CultureInfo.InvariantCulture))</strong>
+            <div class="stat-foot">Across all job orders</div>
+        </div>
+    </div>
+
+    <div class="panel full-panel">
+        <div class="panel-head pad-head">
+            <div>
+                <h2>Daily transactions</h2>
+                <p>Keep track of each payment and receipt.</p>
+            </div>
+        </div>
+        <details class="table-collapse" open>
+            <summary>Daily transactions</summary>
+            <div class="table-wrap">
+            <table>
+                <thead>
+                    <tr>
+                        <th>RECEIPT / CLAIM TAG</th>
+                        <th>DATE &amp; TIME</th>
+                        <th>PAYMENT METHOD</th>
+                        <th>CUSTOMER</th>
+                        <th>CHARGE</th>
+                        <th>TRANSACTION</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    @foreach (var p in RangePayments.OrderByDescending(p => p.Date))
+                    {
+                        var customer = Orders.FirstOrDefault(o => o.Tag == p.Tag)?.Customer;
+                        <tr>
+                            <td>
+                                <b class="tag">RC-@p.Tag.Replace("LT-", "")</b>
+                                <small class="cell-sub">@p.Tag</small>
+                            </td>
+                            <td>@p.Date.ToString("MMM d, h:mm tt")</td>
+                            <td>@p.Method</td>
+                            <td>@customer</td>
+                            <td><b>₱@p.Amount.ToString("N2", CultureInfo.InvariantCulture)</b></td>
+                            <td><span class="paid-pill">✓ Paid</span></td>
+                        </tr>
+                    }
+                </tbody>
+            </table>
+        </div>
+        </details>
+    </div>
+</div>
+
+@code {
+    [Parameter] public List<Order> Orders { get; set; } = new();
+    [Parameter] public List<Payment> Payments { get; set; } = new();
+    [Parameter] public long? CurrentBranchId { get; set; }
+    [Parameter] public bool ShowBranchComparison { get; set; }
+    [Parameter] public Func<string, Task<List<BranchFinancialComparison>>> LoadBranchFinancialComparison { get; set; } =
+        _ => Task.FromResult(new List<BranchFinancialComparison>());
+
+    private bool ShowComparison = true;
+    private string ComparePeriod = "Week";
+    private string BranchMetric = "Sales";
+    private string DateRange = "This week";
+    private List<BranchFinancialComparison> BranchSales = new();
+    private long? LoadedBranchId;
+    private bool BranchComparisonLoaded;
+
+    private decimal Balance(Order o) => Math.Max(0, o.Total - Payments.Where(p => p.Tag == o.Tag).Sum(p => p.Amount));
+    private decimal TotalOutstanding => Orders.Sum(Balance);
+
+    private IEnumerable<Payment> RangePayments => DateRange == "Today"
+        ? Payments.Where(p => p.Date.Date == DateTime.Today)
+        : Payments.Where(p => p.Date.Date >= DateTime.Today.AddDays(-6) && p.Date.Date <= DateTime.Today);
+
+    private void ToggleCompare() => ShowComparison = !ShowComparison;
+
+    protected override async Task OnParametersSetAsync()
+    {
+        if (!ShowBranchComparison)
+        {
+            BranchSales.Clear();
+            BranchComparisonLoaded = false;
+            return;
+        }
+
+        if (!BranchComparisonLoaded || LoadedBranchId != CurrentBranchId)
+            await ReloadBranchSalesAsync();
+    }
+
+    private async Task PeriodChangedAsync()
+    {
+        if (ShowBranchComparison)
+            await ReloadBranchSalesAsync();
+    }
+
+    private async Task ReloadBranchSalesAsync()
+    {
+        BranchSales = await LoadBranchFinancialComparison(ComparePeriod);
+        LoadedBranchId = CurrentBranchId;
+        BranchComparisonLoaded = true;
+    }
+
+    private decimal BranchComparisonMax => Math.Max(
+        1,
+        BranchSales.SelectMany(branch => new[]
+        {
+            Math.Abs(BranchValue(branch, current: true)),
+            Math.Abs(BranchValue(branch, current: false))
+        }).DefaultIfEmpty().Max());
+
+    private int BranchBarWidth(decimal value) =>
+        value == 0 ? 0 : Math.Max(2, (int)Math.Round(Math.Abs(value) / BranchComparisonMax * 100));
+
+    private decimal BranchValue(BranchFinancialComparison branch, bool current) => (BranchMetric, current) switch
+    {
+        ("Expenses", true) => branch.CurrentExpenses,
+        ("Expenses", false) => branch.PreviousExpenses,
+        ("Profit", true) => branch.CurrentProfitEstimate,
+        ("Profit", false) => branch.PreviousProfitEstimate,
+        (_, true) => branch.CurrentSales,
+        _ => branch.PreviousSales
+    };
+
+    private decimal BranchTotalCurrent => BranchSales.Sum(b => BranchValue(b, current: true));
+    private decimal BranchTotalPrevious => BranchSales.Sum(b => BranchValue(b, current: false));
+    private decimal BranchTotalChange => BranchTotalPrevious == 0
+        ? (BranchTotalCurrent > 0 ? 100m : (BranchTotalCurrent < 0 ? -100m : 0m))
+        : (BranchTotalCurrent - BranchTotalPrevious) / Math.Abs(BranchTotalPrevious) * 100m;
+
+    private string BranchBarClass(decimal value, string period) =>
+        $"branch-comparison-bar {period}{(BranchMetric == "Profit" && value < 0 ? " loss" : "")}";
+
+    private string BranchMetricLabel => BranchMetric switch
+    {
+        "Expenses" => "expenses",
+        "Profit" => "profit estimate",
+        _ => "sales"
+    };
+
+    private string BranchComparisonTitle =>
+        $"{char.ToUpperInvariant(BranchMetricLabel[0])}{BranchMetricLabel[1..]} by branch · {(ComparePeriod == "Week" ? "this week vs last week" : "month to date vs the same dates last month")}";
+
+    private static string FormatPeso(decimal value) => value < 0
+        ? $"-₱{Math.Abs(value).ToString("N2", CultureInfo.InvariantCulture)}"
+        : $"₱{value.ToString("N2", CultureInfo.InvariantCulture)}";
+
+    private (string Label, decimal Current, decimal Previous)[] ComparisonPoints
+    {
+        get
+        {
+            var points = new List<(string Label, decimal Current, decimal Previous)>();
+            if (ComparePeriod == "Week")
+            {
+                var start = DateTime.Today.AddDays(-6);
+                var prior = start.AddDays(-7);
+                for (var i = 0; i < 7; i++)
+                {
+                    var day = start.AddDays(i).Date;
+                    var old = prior.AddDays(i).Date;
+                    points.Add((
+                        day.ToString("ddd"),
+                        Payments.Where(x => x.Date.Date == day).Sum(x => x.Amount),
+                        Payments.Where(x => x.Date.Date == old).Sum(x => x.Amount)
+                    ));
+                }
+            }
+            else
+            {
+                var start = new DateTime(DateTime.Today.Year, DateTime.Today.Month, 1);
+                var prior = start.AddMonths(-1);
+                for (var i = 0; i < 5; i++)
+                {
+                    var from = start.AddDays(i * 7);
+                    var to = from.AddDays(7);
+                    var oldFrom = prior.AddDays(i * 7);
+                    var oldTo = oldFrom.AddDays(7);
+                    var current = Payments.Where(x => x.Date >= from && x.Date < to).Sum(x => x.Amount);
+                    var previous = Payments.Where(x => x.Date >= oldFrom && x.Date < oldTo).Sum(x => x.Amount);
+                    points.Add((
+                        $"Days {i * 7 + 1}–{Math.Min(i * 7 + 7, DateTime.DaysInMonth(start.Year, start.Month))}",
+                        current,
+                        previous
+                    ));
+                }
+            }
+            return points.ToArray();
+        }
+    }
+
+    private decimal ComparisonMax => Math.Max(1, ComparisonPoints.SelectMany(x => new[] { x.Current, x.Previous }).Max());
+    private int BarHeight(decimal value) => value == 0 ? 2 : Math.Max(5, (int)Math.Round(value / ComparisonMax * 100));
+    private decimal ComparisonChange
+    {
+        get
+        {
+            var current = ComparisonPoints.Sum(x => x.Current);
+            var previous = ComparisonPoints.Sum(x => x.Previous);
+            return previous == 0 ? 0 : (current - previous) / previous * 100;
+        }
+    }
+    private string ComparisonTitle => ComparePeriod == "Week"
+        ? "Daily sales · this week vs last week"
+        : "Weekly sales · this month vs last month";
+}

@@ -1,0 +1,233 @@
+@*
+    LaundryTrack Modal: Team Access / Staff Account
+    Form to provision or manage staff accounts, roles, and credentials.
+*@
+
+<div class="modal-backdrop" @onclick="Close">
+    <div class="modal-card" @onclick:stopPropagation="true">
+        <div class="modal-head">
+            <div>
+                <div class="eyebrow">TEAM ACCESS</div>
+                <h2>@(StaffMember is null ? "Add staff account" : "Edit staff account")</h2>
+            </div>
+            <button class="close-btn" @onclick="Close" title="Close modal" aria-label="Close dialog">×</button>
+        </div>
+
+        <div class="form-grid">
+            <label>Full name
+                <input @bind="Name" @bind:event="oninput" @bind:after="NormalizeName" placeholder="e.g. Maria Santos" />
+            </label>
+            <label>Username
+                <input @bind="Username" @bind:event="oninput" @bind:after="MarkUsernameEdited" placeholder="e.g. msantos" />
+            </label>
+            <label>Email address
+                <input type="email" @bind="Email" placeholder="staff@laundrytrack.ph" />
+            </label>
+            @if (ManagerLimited)
+            {
+                <label>Role
+                    <input value="Front desk staff" readonly />
+                </label>
+            }
+            else
+            {
+                <label>Role
+                    <select @bind="Role" @bind:after="ApplyRoleDefaults">
+                        <option value="Front desk staff">Front desk staff</option>
+                        <option value="Manager">Manager</option>
+                        <option value="Owner / Admin">Owner / Admin</option>
+                    </select>
+                </label>
+            }
+            @if (Role != "Owner / Admin")
+            {
+                @if (ManagerLimited)
+                {
+                    <label>Assigned branch
+                        <input value="@ManagerBranchName" readonly />
+                    </label>
+                }
+                else
+                {
+                    <label>Assigned branch
+                        <select @bind="BranchId">
+                            <option value="">Select a branch</option>
+                            @foreach (var branch in Branches.Where(x => x.Status == "Active"))
+                            {
+                                <option value="@branch.Id">@branch.Name</option>
+                            }
+                        </select>
+                    </label>
+                    <fieldset class="full staff-permissions">
+                        <legend>Module access</legend>
+                        <div class="staff-permission-grid">
+                            @foreach (var module in AccessModules.Assignable)
+                            {
+                                <label>
+                                    <input type="checkbox" checked="@Permissions.Contains(module.Key)"
+                                           @onchange="args => TogglePermission(module.Key, args)" />
+                                    <span>@module.Label</span>
+                                </label>
+                            }
+                        </div>
+                        <small>Team access and branch setup remain Owner/Admin-only. Branch access shows only the assigned branch.</small>
+                    </fieldset>
+                }
+            }
+            <label class="full">
+                @(StaffMember is null ? "Temporary password" : "New password (leave blank to keep current)")
+                <input type="password" @bind="Password" placeholder="Minimum 6 characters" />
+            </label>
+        </div>
+
+        <div class="modal-actions">
+            <button class="btn-plain" @onclick="Close">Cancel</button>
+            <button class="btn-primary" @onclick="HandleSave">Save account <span>→</span></button>
+        </div>
+    </div>
+</div>
+
+@code {
+    [Parameter] public StaffMember? StaffMember { get; set; }
+    [Parameter] public List<Branch> Branches { get; set; } = new();
+    [Parameter] public List<StaffMember> StaffMembers { get; set; } = new();
+    [Parameter] public bool ManagerLimited { get; set; }
+    [Parameter] public long? ManagerBranchId { get; set; }
+    [Parameter] public EventCallback OnClose { get; set; }
+    [Parameter] public EventCallback<StaffSaveArgs> OnSave { get; set; }
+
+    public record StaffSaveArgs(
+        StaffMember? Original,
+        string Name,
+        string Username,
+        string Email,
+        string Role,
+        string Password,
+        long? BranchId,
+        string PermissionKeysJson);
+
+    private string Name = "";
+    private string Username = "";
+    private string Email = "";
+    private string Role = "Front desk staff";
+    private string Password = "";
+    private long? BranchId;
+    private HashSet<string> Permissions = new(StringComparer.Ordinal);
+    private bool UsernameManuallyEdited;
+
+    protected override void OnInitialized()
+    {
+        if (StaffMember is not null)
+        {
+            Name = StaffMember.Name;
+            Username = StaffMember.Username;
+            Email = StaffMember.Email;
+            Role = StaffMember.Role;
+            BranchId = StaffMember.BranchId;
+            Permissions = AccessModules.Deserialize(StaffMember.PermissionKeysJson, Role).ToHashSet(StringComparer.Ordinal);
+            UsernameManuallyEdited = true;
+        }
+        else
+        {
+            BranchId = ManagerLimited
+                ? ManagerBranchId
+                : Branches.FirstOrDefault(x => x.Status == "Active")?.Id;
+            if (ManagerLimited)
+            {
+                Role = "Front desk staff";
+                Permissions = AccessModules.DefaultsFor(Role).ToHashSet(StringComparer.Ordinal);
+            }
+            else
+            {
+                ApplyRoleDefaults();
+            }
+        }
+    }
+
+    private async Task Close() => await OnClose.InvokeAsync();
+
+    private void NormalizeName()
+    {
+        Name = NameText.CapitalizeWords(Name);
+        if (!UsernameManuallyEdited)
+            Username = SuggestUsername(Name);
+    }
+
+    private void MarkUsernameEdited() => UsernameManuallyEdited = true;
+
+    private void ApplyRoleDefaults()
+    {
+        Permissions = AccessModules.DefaultsFor(Role).ToHashSet(StringComparer.Ordinal);
+        if (Role == "Owner / Admin")
+            BranchId = null;
+        else if (!BranchId.HasValue)
+            BranchId = Branches.FirstOrDefault(x => x.Status == "Active")?.Id;
+    }
+
+    private void TogglePermission(string key, ChangeEventArgs args)
+    {
+        if (args.Value is true || string.Equals(args.Value?.ToString(), "true", StringComparison.OrdinalIgnoreCase))
+            Permissions.Add(key);
+        else
+            Permissions.Remove(key);
+    }
+
+    private string SuggestUsername(string fullName)
+    {
+        var words = fullName.Trim().Split(' ', StringSplitOptions.RemoveEmptyEntries);
+        if (words.Length == 0) return "";
+
+        var first = NormalizeUsernamePart(words[0]);
+        var last = words.Length > 1 ? NormalizeUsernamePart(words[^1]) : "";
+        var baseName = last.Length > 0 ? $"{first}.{last}" : first;
+        baseName = baseName.Length > 30 ? baseName[..30] : baseName;
+        if (baseName.Length == 0) return "";
+
+        var used = StaffMembers
+            .Where(member => member.Id != StaffMember?.Id)
+            .Select(member => member.Username)
+            .ToHashSet(StringComparer.OrdinalIgnoreCase);
+        if (!used.Contains(baseName)) return baseName;
+
+        for (var suffix = 2; ; suffix++)
+        {
+            var suffixText = suffix.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            var candidate = baseName[..Math.Min(baseName.Length, 30 - suffixText.Length)] + suffixText;
+            if (!used.Contains(candidate)) return candidate;
+        }
+    }
+
+    private static string NormalizeUsernamePart(string value)
+    {
+        var decomposed = value.Normalize(System.Text.NormalizationForm.FormD);
+        var normalized = new string(decomposed
+            .Where(character => System.Globalization.CharUnicodeInfo.GetUnicodeCategory(character) != System.Globalization.UnicodeCategory.NonSpacingMark)
+            .Where(char.IsLetterOrDigit)
+            .Select(char.ToLowerInvariant)
+            .ToArray());
+        return normalized;
+    }
+
+    private string ManagerBranchName => Branches.FirstOrDefault(branch => branch.Id == ManagerBranchId)?.Name ?? "Assigned branch";
+
+    private async Task HandleSave()
+    {
+        NormalizeName();
+        var role = ManagerLimited ? "Front desk staff" : Role;
+        var branchId = ManagerLimited ? ManagerBranchId : BranchId;
+        IEnumerable<string> permissionKeys = ManagerLimited
+            ? AccessModules.DefaultsFor(role)
+            : Permissions;
+        var args = new StaffSaveArgs(
+            StaffMember,
+            Name.Trim(),
+            Username.Trim(),
+            Email.Trim(),
+            role,
+            Password,
+            branchId,
+            AccessModules.Serialize(permissionKeys)
+        );
+        await OnSave.InvokeAsync(args);
+    }
+}

@@ -1,0 +1,42 @@
+@switch (Variant)
+{
+    case "garments":
+        <svg class="@CssClass" viewBox="0 0 520 260" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Folded laundry ready for customer pickup">
+            <defs><linearGradient id="g-fabric" x2="0" y2="1"><stop stop-color="#fff"/><stop offset="1" stop-color="#d8e8e6"/></linearGradient></defs>
+            <rect width="520" height="260" rx="18" fill="#dce9e6"/><circle cx="432" cy="48" r="68" fill="#c7e2dc"/>
+            <rect x="66" y="179" width="388" height="17" rx="8" fill="#78929a"/><rect x="91" y="196" width="16" height="43" rx="5" fill="#607c84"/><rect x="412" y="196" width="16" height="43" rx="5" fill="#607c84"/>
+            <rect x="132" y="111" width="232" height="66" rx="10" fill="url(#g-fabric)"/><path d="M132 133h232M160 111v22m57-22v22m57-22v22m57-22v22" stroke="#b8d0ce" stroke-width="4"/><rect x="176" y="73" width="196" height="40" rx="9" fill="#fff"/><path d="M195 95h153" stroke="#d6e4e2" stroke-width="5"/><rect x="203" y="42" width="142" height="34" rx="8" fill="#f5fbfa"/><path d="M222 59h105" stroke="#c5dbd8" stroke-width="4"/><circle cx="391" cy="90" r="16" fill="#65d7b8"/><path d="m384 90 5 5 9-11" fill="none" stroke="#126b61" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        break;
+    case "service":
+        <svg class="@CssClass" viewBox="0 0 520 260" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Laundry attendant serving a customer">
+            <rect width="520" height="260" rx="18" fill="#e7eee9"/><rect y="195" width="520" height="65" fill="#cfddd8"/><rect x="42" y="52" width="150" height="122" rx="10" fill="#d5e7e6"/><rect x="57" y="67" width="120" height="92" rx="6" fill="#f6fbf8"/><path d="M117 67v92" stroke="#c2d6d3" stroke-width="3"/>
+            <rect x="311" y="122" width="150" height="73" rx="9" fill="#fff"/><rect x="328" y="138" width="117" height="15" rx="5" fill="#dce9e6"/><rect x="338" y="163" width="66" height="20" rx="6" fill="#70d7bb"/><circle cx="237" cy="91" r="29" fill="#e7bca0"/><path d="M207 88c2-37 58-43 63-3l-12-11-11 6-24-7z" fill="#344966"/><path d="M196 192c3-52 15-77 41-77s39 24 43 77" fill="#5a8bb5"/><path d="M229 145h36" stroke="#d9ecf7" stroke-width="5"/><path d="M265 151q29 7 44 21" fill="none" stroke="#e7bca0" stroke-width="10" stroke-linecap="round"/><circle cx="424" cy="84" r="21" fill="#6bd7b8"/><path d="m415 84 7 7 13-16" fill="none" stroke="#176a61" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/>
+        </svg>
+        break;
+    case "reports":
+        <svg class="@CssClass" viewBox="0 0 520 260" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Laundry shop business performance chart">
+            <rect width="520" height="260" rx="18" fill="#e4eceb"/><rect x="111" y="30" width="300" height="200" rx="16" fill="#fff"/><rect x="135" y="51" width="130" height="12" rx="6" fill="#8296a2"/><rect x="135" y="71" width="85" height="7" rx="3" fill="#d3dfdf"/><rect x="135" y="97" width="251" height="1" fill="#e7eded"/>
+            <path d="M151 190h220M151 157h220M151 124h220" stroke="#e9efef" stroke-width="2"/><rect x="169" y="157" width="27" height="33" rx="5" fill="#a9dcd0"/><rect x="215" y="137" width="27" height="53" rx="5" fill="#72cfb5"/><rect x="261" y="147" width="27" height="43" rx="5" fill="#a9dcd0"/><rect x="307" y="111" width="27" height="79" rx="5" fill="#43b99f"/><rect x="353" y="92" width="20" height="98" rx="5" fill="#248f83"/><path d="m172 132 47-19 47 8 48-37 45-14" fill="none" stroke="#335c88" stroke-width="4" stroke-linecap="round" stroke-linejoin="round"/><circle cx="359" cy="70" r="6" fill="#335c88"/>
+            <circle cx="77" cy="70" r="27" fill="#69d4b7"/><path d="M77 54v17l12 8" fill="none" stroke="#176b62" stroke-width="4" stroke-linecap="round"/>
+        </svg>
+        break;
+    default:
+        <svg class="@CssClass" viewBox="0 0 600 400" preserveAspectRatio="xMidYMid slice" role="img" aria-label="Bright, organized laundromat with commercial washing machines">
+            <defs><linearGradient id="shop-wall" x2="0" y2="1"><stop stop-color="#e5eff0"/><stop offset="1" stop-color="#a8bdc2"/></linearGradient><linearGradient id="shop-floor" x2="0" y2="1"><stop stop-color="#9bafb3"/><stop offset="1" stop-color="#596f78"/></linearGradient><linearGradient id="shop-glass" x2="1" y2="1"><stop stop-color="#a7c4ce"/><stop offset="1" stop-color="#344e5a"/></linearGradient></defs>
+            <rect width="600" height="400" fill="#b9cbd0"/><path d="M0 0h600v237H0z" fill="url(#shop-wall)"/><path d="M0 237h600v163H0z" fill="url(#shop-floor)"/>
+            <path d="M0 0h600v35H0z" fill="#eaf2f2"/><path d="M65 0v233M182 0v233M300 0v233M418 0v233M536 0v233" stroke="#c1d0d2" stroke-width="5"/>
+            <path d="M25 31h94v15H25zm142 0h94v15h-94zm142 0h94v15h-94zm142 0h94v15h-94z" fill="#fff9d9"/>
+            <path d="M356 64h216v159H356z" fill="#536b73"/><path d="M372 76h184v133H372z" fill="url(#shop-glass)"/><path d="M462 76v133" stroke="#d4e0df" stroke-width="5"/><path d="M383 91h64v83h-64z" fill="#d9e5e2" opacity=".5"/>
+            <g transform="translate(21 91)"><rect width="92" height="144" rx="8" fill="#f3f5f1"/><rect x="8" y="10" width="76" height="18" rx="4" fill="#354a55"/><circle cx="46" cy="89" r="35" fill="#384b54"/><circle cx="46" cy="89" r="27" fill="#a9c4ca"/><circle cx="46" cy="89" r="19" fill="#657e87"/><circle cx="46" cy="89" r="9" fill="#bbd0d2"/><path d="M14 131h64" stroke="#d1dbd8" stroke-width="4"/></g>
+            <g transform="translate(128 91)"><rect width="92" height="144" rx="8" fill="#f5f6f3"/><rect x="8" y="10" width="76" height="18" rx="4" fill="#344a55"/><circle cx="46" cy="89" r="35" fill="#384b54"/><circle cx="46" cy="89" r="27" fill="#a9c4ca"/><circle cx="46" cy="89" r="19" fill="#718b93"/><circle cx="46" cy="89" r="9" fill="#c4d7d7"/><path d="M14 131h64" stroke="#d1dbd8" stroke-width="4"/></g>
+            <g transform="translate(235 91)"><rect width="92" height="144" rx="8" fill="#f4f6f2"/><rect x="8" y="10" width="76" height="18" rx="4" fill="#344a55"/><circle cx="46" cy="89" r="35" fill="#384b54"/><circle cx="46" cy="89" r="27" fill="#a9c4ca"/><circle cx="46" cy="89" r="19" fill="#718b93"/><circle cx="46" cy="89" r="9" fill="#c4d7d7"/><path d="M14 131h64" stroke="#d1dbd8" stroke-width="4"/></g>
+            <path d="M0 236h600" stroke="#e1e8e5" stroke-width="7"/><path d="M0 292h600M0 347h600" stroke="#d9e1df" stroke-width="2" opacity=".55"/><path d="M100 238 30 400M225 238 195 400M380 238 405 400M505 238 570 400" stroke="#d9e1df" stroke-width="2" opacity=".45"/>
+        </svg>
+        break;
+}
+
+@code {
+    [Parameter] public string Variant { get; set; } = "shop";
+    [Parameter] public string CssClass { get; set; } = "";
+}

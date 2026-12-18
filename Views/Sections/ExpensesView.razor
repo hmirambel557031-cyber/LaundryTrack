@@ -1,0 +1,187 @@
+@*
+    LaundryTrack View: Expenses
+    Branch expense ledger with period and category summaries.
+*@
+@using System.Globalization
+
+<div>
+    <div class="page-heading">
+        <div>
+            <div class="eyebrow">KEEP SHOP COSTS IN VIEW</div>
+            <h1>Expense tracker</h1>
+            <p class="subheading">Operating costs for <b>@BranchName</b>.</p>
+        </div>
+        @if (CanAddExpenses)
+        {
+            <button class="btn-primary" @onclick="OnNewExpense">＋ Record expense</button>
+        }
+    </div>
+
+    <div class="stat-grid">
+        <div class="stat-card">
+            <div class="stat-top">
+                <span>Expenses this month</span>
+                <span class="stat-icon amber">−</span>
+            </div>
+            <strong>₱@MonthExpenses.ToString("N2", CultureInfo.InvariantCulture)</strong>
+            <div class="stat-foot">For @MonthStart.ToString("MMMM yyyy")</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-top">
+                <span>Spent today</span>
+                <span class="stat-icon blue">₱</span>
+            </div>
+            <strong>₱@TodayExpenses.ToString("N2", CultureInfo.InvariantCulture)</strong>
+            <div class="stat-foot">Across @Expenses.Count(expense => expense.Date.Date == DateTime.Today) records</div>
+        </div>
+        <div class="stat-card">
+            <div class="stat-top">
+                <span>Largest category this month</span>
+                <span class="stat-icon green">▤</span>
+            </div>
+            <strong class="expense-category-stat">@LargestCategory</strong>
+            <div class="stat-foot">₱@LargestCategoryTotal.ToString("N2", CultureInfo.InvariantCulture)</div>
+        </div>
+    </div>
+
+    <div class="panel full-panel">
+        <div class="panel-head pad-head">
+            <div>
+                <h2>Expense ledger</h2>
+                <p>Active expense entries recorded for the selected branch.</p>
+            </div>
+            <div class="search-box">
+                <span>⌕</span>
+                <input placeholder="Search expenses…" @bind="SearchQuery" @bind:event="oninput" />
+            </div>
+        </div>
+        <div class="toolbar">
+            <label class="inventory-filter">Period
+                <select @bind="PeriodFilter">
+                    <option value="Month">This month</option>
+                    <option value="All">All time</option>
+                </select>
+            </label>
+            <label class="inventory-filter">Category
+                <select @bind="CategoryFilter">
+                    <option value="All">All categories</option>
+                    @foreach (var category in ExpenseService.Categories)
+                    {
+                        <option value="@category">@category</option>
+                    }
+                </select>
+            </label>
+            <span class="result-count">@FilteredExpenseCount @EntryWord(FilteredExpenseCount) · ₱@FilteredTotal.ToString("N2", CultureInfo.InvariantCulture)</span>
+        </div>
+        @if (FilteredExpenseGroups.Any())
+        {
+            @foreach (var categoryGroup in FilteredExpenseGroups)
+            {
+                var categoryExpenses = categoryGroup.ToList();
+                <details class="table-collapse expense-category-collapse" open>
+                    <summary>
+                        <span>@categoryGroup.Key</span>
+                        <span class="expense-category-total">
+                            @categoryExpenses.Count @EntryWord(categoryExpenses.Count) · ₱@categoryExpenses.Sum(expense => expense.Amount).ToString("N2", CultureInfo.InvariantCulture)
+                        </span>
+                    </summary>
+                    <div class="table-wrap">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>DATE</th>
+                                    <th>DESCRIPTION</th>
+                                    <th>PAID TO</th>
+                                    <th>METHOD / REFERENCE</th>
+                                    <th>RECORDED BY</th>
+                                    <th>AMOUNT</th>
+                                    <th>ACTIONS</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                @foreach (var expense in categoryExpenses.OrderByDescending(expense => expense.Date).ThenByDescending(expense => expense.Id))
+                                {
+                                    <tr>
+                                        <td>@expense.Date.ToString("MMM d, yyyy")</td>
+                                        <td><b>@expense.Description</b></td>
+                                        <td>@(string.IsNullOrWhiteSpace(expense.Payee) ? "—" : expense.Payee)</td>
+                                        <td>
+                                            <span class="method-chip">@expense.Method</span>
+                                        </td>
+                                        <td>@expense.RecordedBy</td>
+                                        <td><b class="paid-amount">−₱@expense.Amount.ToString("N2", CultureInfo.InvariantCulture)</b></td>
+                                        <td>
+                                            @if (CanManageExpenses)
+                                            {
+                                                <div class="record-actions">
+                                                    <button class="action-small" @onclick="() => OnEditExpense.InvokeAsync(expense)">Edit</button>
+                                                    <button class="delete-link" @onclick="() => OnArchiveExpense.InvokeAsync(expense)">Delete</button>
+                                                </div>
+                                            }
+                                        </td>
+                                    </tr>
+                                }
+                            </tbody>
+                        </table>
+                    </div>
+                </details>
+            }
+        }
+        else
+        {
+            <div class="empty-state">
+                <span>−</span>
+                <b>@(Expenses.Count == 0 ? "No expenses recorded" : "No matching expenses")</b>
+                <small>@(Expenses.Count == 0 ? "Record rent, utilities, supplies, and other shop costs here." : "Adjust the period, category, or search text.")</small>
+            </div>
+        }
+    </div>
+</div>
+
+@code {
+    [Parameter] public List<Expense> Expenses { get; set; } = new();
+    [Parameter] public string BranchName { get; set; } = "Selected branch";
+    [Parameter] public bool CanAddExpenses { get; set; }
+    [Parameter] public bool CanManageExpenses { get; set; }
+    [Parameter] public EventCallback OnNewExpense { get; set; }
+    [Parameter] public EventCallback<Expense> OnEditExpense { get; set; }
+    [Parameter] public EventCallback<Expense> OnArchiveExpense { get; set; }
+
+    private string SearchQuery = "";
+    private string PeriodFilter = "Month";
+    private string CategoryFilter = "All";
+
+    private DateTime MonthStart => new(DateTime.Today.Year, DateTime.Today.Month, 1);
+    private IEnumerable<Expense> MonthExpensesList => Expenses.Where(expense =>
+        expense.Date.Date >= MonthStart && expense.Date.Date < MonthStart.AddMonths(1));
+    private decimal MonthExpenses => MonthExpensesList.Sum(expense => expense.Amount);
+    private decimal TodayExpenses => Expenses.Where(expense => expense.Date.Date == DateTime.Today).Sum(expense => expense.Amount);
+    private string LargestCategory => MonthExpensesList
+        .GroupBy(expense => expense.Category)
+        .OrderByDescending(group => group.Sum(expense => expense.Amount))
+        .Select(group => group.Key)
+        .FirstOrDefault() ?? "—";
+    private decimal LargestCategoryTotal => MonthExpensesList
+        .Where(expense => expense.Category == LargestCategory)
+        .Sum(expense => expense.Amount);
+
+    private IEnumerable<Expense> FilteredExpenses => Expenses
+        .Where(expense => PeriodFilter == "All" ||
+                          (expense.Date.Date >= MonthStart && expense.Date.Date < MonthStart.AddMonths(1)))
+        .Where(expense => CategoryFilter == "All" || expense.Category == CategoryFilter)
+        .Where(expense => string.IsNullOrWhiteSpace(SearchQuery) ||
+                          expense.Description.Contains(SearchQuery, StringComparison.OrdinalIgnoreCase) ||
+                          expense.Payee.Contains(SearchQuery, StringComparison.OrdinalIgnoreCase) ||
+                          expense.Reference.Contains(SearchQuery, StringComparison.OrdinalIgnoreCase) ||
+                          expense.Category.Contains(SearchQuery, StringComparison.OrdinalIgnoreCase))
+        .OrderByDescending(expense => expense.Date)
+        .ThenByDescending(expense => expense.Id);
+
+    private IEnumerable<IGrouping<string, Expense>> FilteredExpenseGroups => FilteredExpenses
+        .GroupBy(expense => expense.Category)
+        .OrderBy(group => group.Key, StringComparer.OrdinalIgnoreCase);
+
+    private int FilteredExpenseCount => FilteredExpenses.Count();
+    private decimal FilteredTotal => FilteredExpenses.Sum(expense => expense.Amount);
+    private static string EntryWord(int count) => count == 1 ? "entry" : "entries";
+}

@@ -1,0 +1,234 @@
+@*
+    LaundryTrack Shared Component: GoogleMapLocationPicker
+    Provides address input with Google Maps Places Autocomplete, interactive map pin selection,
+    current-location geolocation, and an embedded Google Maps preview fallback when no API key is set.
+*@
+@using System.Globalization
+@using Microsoft.Extensions.Configuration
+@implements IAsyncDisposable
+@inject IConfiguration Configuration
+@inject IJSRuntime JS
+
+<div class="map-picker-field">
+    <label class="map-address-label">
+        <span>@Label</span>
+        <div class="map-input-row">
+            <input id="@InputId"
+                   value="@Address"
+                   @oninput="HandleAddressInput"
+                   placeholder="@Placeholder" />
+            @if (Optional)
+            {
+                <button type="button" class="btn-outline map-toggle-btn" @onclick="ToggleExpanded">
+                    @(ShowMap ? "Hide map" : "📍 Google Map")
+                </button>
+            }
+        </div>
+    </label>
+
+    @if (ShowMap)
+    {
+        <div class="map-picker-box">
+            <div class="map-picker-toolbar">
+                <button type="button" class="btn-plain map-action-btn" @onclick="UseCurrentLocationAsync" disabled="@Busy">
+                    ⌖ Use current location
+                </button>
+                @if (HasApiKey && InteractiveReady && !string.IsNullOrWhiteSpace(Address))
+                {
+                    <button type="button" class="btn-plain map-action-btn" @onclick="FindAddressOnMapAsync" disabled="@Busy">
+                        ⌕ Pin address
+                    </button>
+                }
+                @if (Latitude.HasValue && Longitude.HasValue)
+                {
+                    <span class="map-coords-pill">
+                        @Latitude.Value.ToString("F5", CultureInfo.InvariantCulture), @Longitude.Value.ToString("F5", CultureInfo.InvariantCulture)
+                    </span>
+                }
+                @if (!string.IsNullOrWhiteSpace(Address) || (Latitude.HasValue && Longitude.HasValue))
+                {
+                    <a class="map-external-link" href="@ExternalMapsUrl" target="_blank" rel="noopener noreferrer">
+                        Open in Google Maps ↗
+                    </a>
+                }
+            </div>
+
+            @if (!string.IsNullOrEmpty(StatusMessage))
+            {
+                <div class="map-picker-note">@StatusMessage</div>
+            }
+
+            @if (HasApiKey)
+            {
+                <div id="@MapId" class="map-picker-canvas" aria-label="Google Maps location picker"></div>
+                @if (!InteractiveReady)
+                {
+                    <div class="map-picker-hint">
+                        @(MapLoadFailed
+                            ? "Google Maps did not load. Check the API key, enabled Maps JavaScript/Places APIs, and website restrictions."
+                            : "Loading interactive Google Map…")
+                    </div>
+                }
+                else
+                {
+                    <div class="map-picker-hint">Search above with Google Places, click anywhere on the map, or drag the pin.</div>
+                }
+            }
+            else
+            {
+                @if (!string.IsNullOrWhiteSpace(EmbedQuery))
+                {
+                    <iframe class="map-picker-embed"
+                            title="Google Maps location preview"
+                            loading="lazy"
+                            referrerpolicy="no-referrer-when-downgrade"
+                            src="https://maps.google.com/maps?q=@Uri.EscapeDataString(EmbedQuery)&z=15&output=embed">
+                    </iframe>
+                }
+                <div class="map-picker-hint">
+                    Showing Google Maps preview. Set the <code>GoogleMaps__ApiKey</code> environment variable to enable place search and draggable pins.
+                </div>
+            }
+        </div>
+    }
+</div>
+
+@code {
+    [Parameter] public string Label { get; set; } = "Location / Address";
+    [Parameter] public string Placeholder { get; set; } = "Search address or landmark on Google Maps";
+    [Parameter] public bool Optional { get; set; }
+    [Parameter] public string Address { get; set; } = "";
+    [Parameter] public EventCallback<string> AddressChanged { get; set; }
+    [Parameter] public double? Latitude { get; set; }
+    [Parameter] public EventCallback<double?> LatitudeChanged { get; set; }
+    [Parameter] public double? Longitude { get; set; }
+    [Parameter] public EventCallback<double?> LongitudeChanged { get; set; }
+    [Parameter] public string? PlaceId { get; set; }
+    [Parameter] public EventCallback<string?> PlaceIdChanged { get; set; }
+
+    private readonly string MapId = $"lt-map-{Guid.NewGuid():N}";
+    private readonly string InputId = $"lt-map-input-{Guid.NewGuid():N}";
+    private DotNetObjectReference<GoogleMapLocationPicker>? _selfRef;
+    private bool ShowMap;
+    private bool InteractiveReady;
+    private bool MapLoadFailed;
+    private bool NeedsMapInit;
+    private bool Busy;
+    private string StatusMessage = "";
+
+    private string ApiKey => Configuration["GoogleMaps:ApiKey"]?.Trim() ?? "";
+    private bool HasApiKey => !string.IsNullOrWhiteSpace(ApiKey);
+
+    private string EmbedQuery => Latitude.HasValue && Longitude.HasValue
+        ? FormattableString.Invariant($"{Latitude.Value:F6},{Longitude.Value:F6}")
+        : Address.Trim();
+
+    private string ExternalMapsUrl => string.IsNullOrWhiteSpace(EmbedQuery)
+        ? "https://www.google.com/maps"
+        : $"https://www.google.com/maps/search/?api=1&query={Uri.EscapeDataString(EmbedQuery)}";
+
+    protected override void OnInitialized()
+    {
+        ShowMap = !Optional;
+        NeedsMapInit = ShowMap && HasApiKey;
+    }
+
+    protected override async Task OnAfterRenderAsync(bool firstRender)
+    {
+        if (NeedsMapInit && ShowMap && HasApiKey)
+        {
+            NeedsMapInit = false;
+            await InitializeInteractiveMapAsync();
+        }
+    }
+
+    private async Task ToggleExpanded()
+    {
+        ShowMap = !ShowMap;
+        StatusMessage = "";
+        if (ShowMap && HasApiKey)
+        {
+            InteractiveReady = false;
+            MapLoadFailed = false;
+            NeedsMapInit = true;
+        }
+        else if (!ShowMap)
+        {
+            await DisposeMapAsync();
+        }
+    }
+
+    private async Task InitializeInteractiveMapAsync()
+    {
+        _selfRef ??= DotNetObjectReference.Create(this);
+        InteractiveReady = await JS.InvokeAsync<bool>(
+            "laundryTrack.maps.initPicker",
+            MapId, InputId, ApiKey, Latitude, Longitude, _selfRef);
+        MapLoadFailed = !InteractiveReady;
+        StateHasChanged();
+    }
+
+    private async Task HandleAddressInput(ChangeEventArgs e)
+    {
+        Address = e.Value?.ToString() ?? "";
+        await AddressChanged.InvokeAsync(Address);
+    }
+
+    private async Task FindAddressOnMapAsync()
+    {
+        if (string.IsNullOrWhiteSpace(Address)) return;
+        Busy = true;
+        StatusMessage = "";
+        var found = await JS.InvokeAsync<bool>("laundryTrack.maps.geocodeAddress", MapId, Address, _selfRef);
+        if (!found) StatusMessage = "Google Maps could not match that address.";
+        Busy = false;
+    }
+
+    private async Task UseCurrentLocationAsync()
+    {
+        Busy = true;
+        StatusMessage = "";
+        _selfRef ??= DotNetObjectReference.Create(this);
+        var error = await JS.InvokeAsync<string>("laundryTrack.maps.useCurrentLocation", MapId, _selfRef);
+        if (!string.IsNullOrEmpty(error)) StatusMessage = error;
+        Busy = false;
+    }
+
+    /// <summary>
+    /// Invoked from Google Maps JS interop when a place is searched, clicked, or dragged on the map.
+    /// </summary>
+    [JSInvokable]
+    public async Task HandleMapPlaceSelected(string address, double lat, double lng, string? placeId)
+    {
+        Address = address;
+        Latitude = lat;
+        Longitude = lng;
+        PlaceId = placeId;
+        StatusMessage = "";
+
+        await AddressChanged.InvokeAsync(address);
+        await LatitudeChanged.InvokeAsync(lat);
+        await LongitudeChanged.InvokeAsync(lng);
+        await PlaceIdChanged.InvokeAsync(placeId);
+        await InvokeAsync(StateHasChanged);
+    }
+
+    private async Task DisposeMapAsync()
+    {
+        InteractiveReady = false;
+        try
+        {
+            await JS.InvokeVoidAsync("laundryTrack.maps.disposePicker", MapId);
+        }
+        catch (JSDisconnectedException)
+        {
+            // Circuit already disconnected.
+        }
+    }
+
+    public async ValueTask DisposeAsync()
+    {
+        await DisposeMapAsync();
+        _selfRef?.Dispose();
+    }
+}
